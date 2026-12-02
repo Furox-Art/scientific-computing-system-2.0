@@ -67,6 +67,8 @@ def cpu_model(cpuinfo: Path | None = None) -> str:
                 if line.lower().startswith("model name"):
                     return line.split(":", 1)[1].strip()
     except OSError:
+        # /proc/cpuinfo is Linux-only and can be unreadable in sandboxes; the
+        # platform.processor() fallback below covers both cases.
         pass
     return platform.processor() or platform.machine()
 

@@ -7,7 +7,7 @@ rebuilding its proven algorithms for speed and adding new domain modules.
 from __future__ import annotations
 
 import importlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from . import (
     array_api,
@@ -489,6 +489,115 @@ from .timeseries import (
     pacf,
     seasonal_decompose,
 )
+
+if TYPE_CHECKING:
+    # The deprecated special/distributions surfaces below are resolved lazily
+    # through module __getattr__ (PEP 562), so a bare `import cds2` neither
+    # imports them nor emits their DeprecationWarnings. These type-check-time
+    # imports exist only so static analyzers and type checkers see the names
+    # that __all__ re-exports at runtime; they are erased at runtime
+    # (`typing.TYPE_CHECKING` is False), so the lazy contract is unchanged.
+    from .distributions import (
+        beta_cdf,
+        beta_pdf,
+        beta_ppf,
+        binomial_cdf,
+        binomial_pmf,
+        binomial_ppf,
+        cauchy_cdf,
+        cauchy_pdf,
+        cauchy_ppf,
+        chi2_cdf,
+        chi2_pdf,
+        chi2_ppf,
+        exponential_cdf,
+        exponential_pdf,
+        exponential_ppf,
+        f_cdf,
+        f_pdf,
+        f_ppf,
+        gamma_cdf,
+        gamma_pdf,
+        gamma_ppf,
+        geometric_cdf,
+        geometric_pmf,
+        geometric_ppf,
+        gumbel_cdf,
+        gumbel_pdf,
+        gumbel_ppf,
+        hypergeometric_cdf,
+        hypergeometric_pmf,
+        laplace_cdf,
+        laplace_pdf,
+        laplace_ppf,
+        lognormal_cdf,
+        lognormal_pdf,
+        lognormal_ppf,
+        negative_binomial_cdf,
+        negative_binomial_pmf,
+        negative_binomial_ppf,
+        pareto_cdf,
+        pareto_pdf,
+        pareto_ppf,
+        poisson_cdf,
+        poisson_pmf,
+        poisson_ppf,
+        rayleigh_cdf,
+        rayleigh_pdf,
+        rayleigh_ppf,
+        student_t_cdf,
+        student_t_pdf,
+        student_t_ppf,
+        uniform_cdf,
+        uniform_pdf,
+        uniform_ppf,
+        weibull_cdf,
+        weibull_pdf,
+        weibull_ppf,
+    )
+    from .special import (
+        airy_ai,
+        airy_bi,
+        bessel_iv,
+        bessel_j0,
+        bessel_j1,
+        bessel_jv,
+        bessel_kv,
+        bessel_y0,
+        bessel_yv,
+        beta_fn,
+        betaln,
+        binomial_coefficient,
+        chebyshev_tn,
+        chebyshev_un,
+        digamma,
+        elliptic_e,
+        elliptic_k,
+        erf,
+        erfc,
+        erfinv,
+        exp1,
+        exponential_integral_en,
+        faddeeva_w,
+        fresnel_c,
+        fresnel_s,
+        gamma_fn,
+        gammaln,
+        hankel1_fn,
+        hermite_hn,
+        hypergeometric_2f1,
+        jacobi_pnab,
+        laguerre_ln,
+        lambert_w,
+        legendre_pn,
+        sine_cosine_integrals,
+        spherical_bessel_j0,
+        spherical_bessel_j1,
+        spherical_harmonic,
+        struve_h0,
+        struve_h1,
+        zeta,
+    )
 
 # Deprecated surfaces are resolved lazily (PEP 562): a bare `import cds2`
 # no longer imports the scipy.special / scipy.stats wrappers, so it emits

@@ -122,8 +122,13 @@ class TestLazyDeprecatedImports:
         assert float(cds2.norm_pdf(0.0)) == pytest.approx(0.3989422804014327)
 
     def test_module_access_is_cached(self) -> None:
-        assert cds2.special is cds2.special
-        assert cds2.distributions is cds2.distributions
+        # Binding each module first keeps the assertions from comparing two
+        # identical source expressions (py/comparison-of-identical-expressions)
+        # while still asserting object identity across attribute lookups.
+        special = cds2.special
+        distributions = cds2.distributions
+        assert cds2.special is special
+        assert cds2.distributions is distributions
 
     def test_direct_submodule_import_still_works(self) -> None:
         proc = _run_python(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-import benchmarks.run_benchmarks as run_benchmarks
+from benchmarks import run_benchmarks
 from benchmarks.run_benchmarks import (
     CORE_BENCHMARKS,
     BenchResult,

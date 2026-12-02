@@ -22,8 +22,8 @@ import pytest
 from scipy.spatial.distance import cdist
 
 import cds2
-from cds2 import graph as graph_module
-from cds2 import ml as ml_module
+import cds2.graph as graph_module
+import cds2.ml as ml_module
 
 
 def _stub_lloyd(

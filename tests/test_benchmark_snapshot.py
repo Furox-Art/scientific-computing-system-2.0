@@ -62,7 +62,8 @@ class TestSnapshotMarker:
             # though git is installed; the ignore rule itself is still asserted
             # wherever git can actually be spawned (CI).
             pytest.skip("git cannot be spawned in this environment")
-        assert ignored.returncode == 0, ignored.stderr
+        else:
+            assert ignored.returncode == 0, ignored.stderr
 
     def test_marker_does_not_break_the_existing_consumers(self) -> None:
         payload = _payload()
