@@ -69,8 +69,10 @@ toolchain is available and **fall back silently** to pure NumPy otherwise, so
 operations.
 
 **npm (optional).** A same-named npm package is a **thin Node launcher shim** —
-five files, ~8 KB, no Python — that calls `python -m cds2.cli`. You still need
-the PyPI install, so most people can skip it: [docs/npm.md](https://furox-art.github.io/scientific-computing-system-2.0/npm/).
+five files, ~8 KB, no Python — that provides the `scs2` command and calls
+`python -m cds2.cli`; `npx scientific-computing-system-2.0` runs the same shim.
+You still need the PyPI install, so most people can skip it:
+[docs/npm.md](https://furox-art.github.io/scientific-computing-system-2.0/npm/).
 
 **Supply chain: PyPI and npm releases are attested.** Every file of every
 PyPI release from `5.1.0` through `5.4.5` carries a PEP 740 provenance
@@ -86,7 +88,7 @@ lockstep, cross-platform smoke) and what a consumer can check:
 
 ## Quick start
 
-Executed against `scientific-computing-system-2.0==5.2.5`:
+Executed from an installed `scientific-computing-system-2.0` release:
 
 ```python
 import cds2
