@@ -201,6 +201,13 @@ python -m cds2 info
 | `cds2.prof` | Profiling, history, regression gates | `profile`, `timed`, `BenchHistory`, `RegressionGate` |
 | `cds2.gpu` | Optional CuPy backend | `is_available`, `synchronize`, `cupy` |
 
+**Spectral graph boundaries.** `algebraic_connectivity` supports graphs with at
+least two nodes; `fiedler_vector` still requires at least three. `spectral_cluster`
+supports `1 <= n_clusters <= n` for both normalized and unnormalized Laplacians,
+including one node with one cluster and `n` nodes with `n` clusters. Full-spectrum
+requests (`k == n`) use a dense symmetric eigensolve; smaller requests retain the
+seeded sparse solver.
+
 ## Examples
 
 21 runnable scripts in [`examples/`](https://github.com/Furox-Art/scientific-computing-system-2.0/tree/main/examples), all executed by the `examples-smoke` CI job on every push. Try [`bayesian_inference.py`](https://github.com/Furox-Art/scientific-computing-system-2.0/blob/main/examples/bayesian_inference.py) (Metropolis-Hastings vs an analytic conjugate result), [`experiment_fitting.py`](https://github.com/Furox-Art/scientific-computing-system-2.0/blob/main/examples/experiment_fitting.py) (Michaelis-Menten fit, permutation test on residuals) and [`signal_denoising.py`](https://github.com/Furox-Art/scientific-computing-system-2.0/blob/main/examples/signal_denoising.py) (Butterworth filter, Welch spectra). Catalogue: [Examples](https://furox-art.github.io/scientific-computing-system-2.0/examples/) · [Recipes](https://furox-art.github.io/scientific-computing-system-2.0/recipes/).

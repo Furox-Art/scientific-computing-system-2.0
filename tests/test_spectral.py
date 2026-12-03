@@ -29,6 +29,15 @@ class TestLaplacian:
 
 
 class TestConnectivity:
+    @pytest.mark.parametrize(
+        ("weight", "expected"),
+        [(3.0, 6.0), (1.0, 2.0), (0.0, 0.0)],
+        ids=["weighted", "unweighted", "disconnected"],
+    )
+    def test_two_node_connectivity(self, weight: float, expected: float) -> None:
+        adj = [[0.0, weight], [weight, 0.0]]
+        assert spectral.algebraic_connectivity(adj) == pytest.approx(expected, abs=1e-12)
+
     def test_algebraic_connectivity_of_path(self, path_graph) -> None:
         expected = 2.0 * (1.0 - np.cos(np.pi / 6))
         assert spectral.algebraic_connectivity(path_graph) == pytest.approx(expected, abs=1e-6)
@@ -46,6 +55,23 @@ class TestConnectivity:
 
 
 class TestSpectralClustering:
+    @pytest.mark.parametrize("normalized", [False, True])
+    def test_single_node_single_cluster(self, normalized: bool) -> None:
+        labels = spectral.spectral_cluster([[0.0]], n_clusters=1, seed=42, normalized=normalized)
+        np.testing.assert_array_equal(labels, [0])
+
+    @pytest.mark.parametrize("n", [2, 3, 6])
+    @pytest.mark.parametrize("normalized", [False, True])
+    def test_one_cluster_per_node(self, n: int, normalized: bool) -> None:
+        adj = from_edges(
+            n, [(i, i + 1, float(i + 3)) for i in range(n - 1)], weighted=True, directed=False
+        )
+        first = spectral.spectral_cluster(adj, n_clusters=n, seed=42, normalized=normalized)
+        second = spectral.spectral_cluster(adj, n_clusters=n, seed=42, normalized=normalized)
+        assert first.shape == (n,)
+        np.testing.assert_array_equal(np.sort(first), np.arange(n))
+        np.testing.assert_array_equal(first, second)
+
     def test_recovers_two_blobs(self) -> None:
         edges = [(i, i + 1) for i in range(4)] + [(5, 6), (6, 7), (7, 8), (8, 5)]
         adj = from_edges(9, edges, directed=False)
@@ -61,6 +87,27 @@ class TestSpectralClustering:
 
 
 class TestSeededDeterminism:
+    @pytest.mark.parametrize("n", [1, 2, 4, 6])
+    @pytest.mark.parametrize("normalized", [False, True])
+    def test_full_spectrum_eigenpairs(self, n: int, normalized: bool) -> None:
+        adj = from_edges(
+            n, [(i, i + 1, float(i + 3)) for i in range(n - 1)], weighted=True, directed=False
+        )
+        matrix = spectral.laplacian(adj, normalized=normalized)
+        values, vectors = spectral._bottom_eigenvectors(matrix, k=n, seed=7)
+        repeated_values, repeated_vectors = spectral._bottom_eigenvectors(matrix, k=n, seed=7)
+
+        assert values.shape == (n,)
+        assert vectors.shape == (n, n)
+        assert np.all(np.diff(values) >= 0.0)
+        np.testing.assert_allclose(values, np.linalg.eigvalsh(matrix.toarray()), atol=1e-12)
+        np.testing.assert_allclose(matrix @ vectors, vectors * values, atol=1e-12)
+        np.testing.assert_allclose(vectors.T @ vectors, np.eye(n), atol=1e-12)
+        pivots = np.argmax(np.abs(vectors), axis=0)
+        assert np.all(vectors[pivots, np.arange(n)] > 0.0)
+        np.testing.assert_array_equal(values, repeated_values)
+        np.testing.assert_array_equal(vectors, repeated_vectors)
+
     def test_fiedler_vector_reproducible_with_seed(self, path_graph) -> None:
         first = spectral.fiedler_vector(path_graph, seed=7)
         second = spectral.fiedler_vector(path_graph, seed=7)

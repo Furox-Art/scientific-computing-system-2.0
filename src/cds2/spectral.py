@@ -41,13 +41,16 @@ def _bottom_eigenvectors(
     from scipy.sparse.linalg import eigsh
 
     matrix = sparse.csr_matrix(laplacian_matrix).astype(float)
-    values, vectors = eigsh(
-        matrix,
-        k=k,
-        sigma=-1e-6,
-        which="LM",
-        v0=start_vector(matrix.shape[0], seed),
-    )
+    if k == matrix.shape[0]:
+        values, vectors = np.linalg.eigh(matrix.toarray())
+    else:
+        values, vectors = eigsh(
+            matrix,
+            k=k,
+            sigma=-1e-6,
+            which="LM",
+            v0=start_vector(matrix.shape[0], seed),
+        )
     order = np.argsort(values)
     return np.asarray(values[order]), canonicalize_signs(np.asarray(vectors[:, order]))
 
