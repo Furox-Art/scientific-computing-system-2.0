@@ -33,18 +33,22 @@ and then raised as a problem.
 
 Usage
 -----
-    python tools/check_provenance_claims.py                    # text + live probe
-    python tools/check_provenance_claims.py --verify-snapshot  # + frozen snapshot check
+    python tools/check_provenance_claims.py                    # text + live probe + snapshot
+    python tools/check_provenance_claims.py --verify-snapshot  # the same, stated explicitly
     python tools/check_provenance_claims.py --offline          # text only, no verification
 
 Exit codes: 0 clean, 1 a claim problem was found. ``--offline`` is an explicit
 opt-out that verifies nothing; CI always runs the full check.
 
-``--verify-snapshot`` additionally re-measures both registries and compares them
-with ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT`` below, the frozen state the guard's own
-test suite is pinned to. Those tests stay offline by substituting the snapshot
-for the live probes, which is only sound while the snapshot still equals reality,
-so the comparison belongs to CI rather than to pytest.
+Every run that probes the registries also re-measures them and compares the
+answer with ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT`` below, the frozen state the
+guard's own test suite is pinned to. Those tests stay offline by substituting
+the snapshot for the live probes, which is only sound while the snapshot still
+equals reality, so the comparison belongs to CI rather than to pytest. It is
+on by default and not a flag anyone has to remember: ``--offline`` is the only
+way to skip it, and ``--offline`` verifies nothing at all. The
+``provenance-claims`` job in ``.github/workflows/tests.yml`` runs this guard on
+every push to main and every pull request.
 """
 
 from __future__ import annotations
@@ -91,8 +95,8 @@ NPM_ATTESTATION_URL = "https://registry.npmjs.org/-/npm/v1/attestations/{package
 #
 # ``tests/test_provenance_guard.py`` substitutes these two mappings for the live
 # probes so the unit suite stays hermetic and offline. A frozen snapshot is only
-# worth something while it still equals reality, so ``--verify-snapshot``
-# re-measures both registries and fails the moment they disagree with what is
+# worth something while it still equals reality, so every run that probes the
+# registries re-measures them and fails the moment they disagree with what is
 # recorded here: a new release, a published file that lost its attestation or an
 # npm version that gained one all fail and name the versions that moved.
 # Measured live on 2026-12-04 and re-measured live the same day with identical
@@ -806,7 +810,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--verify-snapshot",
         action="store_true",
-        help="also compare PYPI_SNAPSHOT/NPM_SNAPSHOT with the live registries",
+        help="state the default explicitly: compare PYPI_SNAPSHOT/NPM_SNAPSHOT with the "
+        "live registries (already done by every run that probes them)",
     )
     args = parser.parse_args(argv)
 
@@ -815,6 +820,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.offline:
         notes.append("live probe skipped (--offline): no documented claim was verified")
+        notes.append("the frozen registry snapshot was NOT compared (--offline)")
         if args.verify_snapshot:
             problems.append(
                 "--verify-snapshot cannot run with --offline: the frozen snapshot can only "
@@ -823,9 +829,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         live_problems, notes, pypi, npm = _scan_live()
         problems.extend(live_problems)
-        if args.verify_snapshot:
-            problems.extend(scan_snapshot(pypi, npm))
-            notes.append("the frozen registry snapshot was compared with the live registries")
+        problems.extend(scan_snapshot(pypi, npm))
+        notes.append("the frozen registry snapshot was compared with the live registries")
 
     for note in notes:
         print(f"note: {note}")

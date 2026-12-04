@@ -17,9 +17,10 @@ A frozen snapshot is only worth something while it still equals reality, so the
 snapshot-versus-reality comparison is not run here: probing all 408 published
 PyPI files and all 13 published npm versions would make the default pytest run
 fail on a registry outage, a rate limit or a slow CDN rather than on a defect in
-this tree. The ``provenance-claims`` CI job runs the guard with
-``--verify-snapshot`` on every push and pull request instead, which re-measures
-both registries for real and fails when they disagree with the snapshot. The
+this tree. Every run of the guard that probes the registries compares the answer
+with the snapshot, and the ``provenance-claims`` job in
+``.github/workflows/tests.yml`` runs the guard on every push to main and every
+pull request, so the snapshot cannot drift away from reality unnoticed. The
 drift logic itself is still exercised below, offline, through
 ``guard.scan_snapshot``.
 """
@@ -133,7 +134,8 @@ def test_main_passes_on_the_repository_docs(monkeypatch) -> None:
 
 # --------------------------------------------------------------------------- #
 # The snapshot itself. The live comparison runs in the provenance-claims CI
-# job (--verify-snapshot); the drift logic is exercised here offline.
+# job, which invokes the guard with no flags; the drift logic is exercised here
+# offline.
 # --------------------------------------------------------------------------- #
 
 
@@ -182,9 +184,26 @@ def test_main_verify_snapshot_reports_drift(monkeypatch) -> None:
     assert guard.main(["--verify-snapshot"]) == 1
 
 
+def test_main_verifies_the_snapshot_without_any_flag(monkeypatch) -> None:
+    """The comparison is the default, so forgetting a flag cannot skip it."""
+    _registry(monkeypatch, pypi={**PYPI_SNAPSHOT, "5.6.0": True})
+    assert guard.main([]) == 1
+
+
+def test_main_without_flags_is_clean_when_the_snapshot_matches(monkeypatch) -> None:
+    _registry(monkeypatch)
+    assert guard.main([]) == 0
+
+
 def test_main_verify_snapshot_is_clean_when_the_snapshot_matches(monkeypatch) -> None:
     _registry(monkeypatch)
     assert guard.main(["--verify-snapshot"]) == 0
+
+
+def test_offline_skips_the_snapshot_comparison(monkeypatch) -> None:
+    """--offline verifies nothing, so a drifting snapshot must not fail it."""
+    _registry(monkeypatch, pypi={**PYPI_SNAPSHOT, "5.6.0": True})
+    assert guard.main(["--offline"]) == 0
 
 
 def test_verify_snapshot_cannot_run_offline(monkeypatch) -> None:

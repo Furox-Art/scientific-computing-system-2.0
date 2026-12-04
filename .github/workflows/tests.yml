@@ -234,13 +234,15 @@ jobs:
   # failure and never a pass, because an inconclusive answer must not be able to
   # make a claim pass. The tool is stdlib-only, so this job installs nothing.
   #
-  # --verify-snapshot additionally re-measures both registries and compares them
-  # with the frozen snapshot tests/test_provenance_guard.py substitutes for the
-  # live probes. That comparison deliberately lives here and not in pytest: the
-  # unit suite must stay hermetic, and 408 PyPI file probes plus 13 npm version
-  # probes would otherwise turn a registry outage into a red suite on a correct
-  # tree. This job runs on every push to main and every pull request, so the
-  # snapshot still cannot drift away from reality unnoticed.
+  # Every run that probes the registries also re-measures them and compares the
+  # answer with the frozen snapshot tests/test_provenance_guard.py substitutes
+  # for the live probes, so this job passes no flag at all: the comparison is
+  # the default and nothing has to remember to switch it on. That comparison
+  # deliberately lives here and not in pytest: the unit suite must stay
+  # hermetic, and 408 PyPI file probes plus 13 npm version probes would
+  # otherwise turn a registry outage into a red suite on a correct tree. This
+  # job runs on every push to main and every pull request, so the snapshot
+  # still cannot drift away from reality unnoticed.
   provenance-claims:
     needs: lint
     runs-on: ubuntu-latest
@@ -252,7 +254,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run provenance claim guard
-        run: python tools/check_provenance_claims.py --verify-snapshot
+        run: python tools/check_provenance_claims.py
 
   # Consistency audit is advisory for now: it currently reports known
   # findings owned by the library/docs owners (README module table,
