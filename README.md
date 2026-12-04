@@ -27,7 +27,7 @@ current release is **5.5.1**, and PyPI has never published a 2.x version.
 PyPI and npm project names are fixed after publication, so the `-2.0` suffix stays
 even though the version has moved past it.
 
-**53 importable names, 508 public exports, 2,098 tests, 100% branch coverage, MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
+**53 importable names, 508 public exports, 2,136 tests, 100% branch coverage, MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
 
 ## Reproducibility drift is a result, not hidden state
 
@@ -75,11 +75,13 @@ You still need the PyPI install, so most people can skip it:
 [docs/npm.md](https://furox-art.github.io/scientific-computing-system-2.0/npm/).
 
 **Supply chain: PyPI and npm releases are attested.** Every file of every
-PyPI release from `5.1.0` through `5.4.5` carries a PEP 740 provenance
+PyPI release from `5.1.0` through `5.5.1` carries a PEP 740 provenance
 attestation: the per-file `pypi.org/integrity/.../<file>/provenance` endpoint
-returns `200` (all 330 files checked on 2026-10-22). The npm launcher caught up
+returns `200` (all 381 files re-checked on 2026-12-04; the earlier 330-file
+check on 2026-10-22 stopped at `5.4.5`). The npm launcher caught up
 on 2026-10-23: `5.4.5` is the first npm version with a Sigstore attestation
-(`200`, SLSA provenance v1); every earlier npm version, including `5.4.4`,
+(`200`, SLSA provenance v1), and every npm version from `5.4.5` through `5.5.1`
+returns `200`; every earlier npm version, including `5.4.4`,
 returns `404` and has no `attestations` field. Pin digests where provenance is
 absent. What the project does guarantee
 (reproducible wheel, an sdist that really ships the native kernels, version
