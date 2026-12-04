@@ -227,6 +227,25 @@ jobs:
           done
           echo "All example scripts ran cleanly"
 
+  # Provenance-claim guard. Every affirmative attestation claim in README.md,
+  # SECURITY.md and docs/ must match what PyPI and npm actually serve, so the
+  # docs can neither over-claim nor go stale when a release lands. The guard
+  # fails closed: an unreachable, rate-limited or malformed registry answer is a
+  # failure and never a pass, because an inconclusive answer must not be able to
+  # make a claim pass. The tool is stdlib-only, so this job installs nothing.
+  provenance-claims:
+    needs: lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: "3.12"
+      - name: Run provenance claim guard
+        run: python tools/check_provenance_claims.py
+
   # Consistency audit is advisory for now: it currently reports known
   # findings owned by the library/docs owners (README module table,
   # __init__ wiring), so it must not block merges yet.
