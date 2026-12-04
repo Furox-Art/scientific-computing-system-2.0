@@ -1,8 +1,10 @@
+# Version updates are disabled on purpose: every entry below sets
+# open-pull-requests-limit: 0, so Dependabot opens no pull requests.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     schedule:
       interval: "monthly"
     labels:
@@ -16,7 +18,7 @@ updates:
           - "github/codeql-action*"
   - package-ecosystem: "pip"
     directory: "/"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     schedule:
       interval: "monthly"
     ignore:
@@ -27,7 +29,7 @@ updates:
         versions: [">=2.5"]
   - package-ecosystem: "npm"
     directory: "/"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     schedule:
       interval: "monthly"
     labels:
