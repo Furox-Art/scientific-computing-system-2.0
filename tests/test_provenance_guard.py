@@ -6,21 +6,22 @@ A guard that only ever returns "clean" is worthless, so the tests below drive
 the failure paths explicitly: a false affirmative claim, a stale range, a stale
 negative, an inconclusive probe and a malformed registry answer must all fail.
 
-Every test but one stays offline. The live probes are replaced by
+Every test here stays offline. The live probes are replaced by
 ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT``, a frozen copy of what the registries actually
 served on 2026-12-04. The repository's own documentation is checked against that
 snapshot, so a false attestation claim written into README.md, SECURITY.md or
 docs/ makes ``test_repository_docs_match_the_measured_registries`` fail. Refresh
-the snapshot when a release lands; the ``provenance-claims`` CI job re-measures
-the registries for real.
+the snapshot when a release lands.
 
-A frozen snapshot is only worth something while it still equals reality. So
-exactly one test here, ``test_frozen_snapshot_matches_the_live_registries``,
-does touch the network on purpose: it re-measures both registries and fails the
-moment they disagree with the recorded snapshot. Without it the snapshot could
-drift away from the registries unnoticed, every other test in this module would
-keep passing, and nobody could tell whether this file still checks anything.
-That test is the single exception; everything else stays hermetic and offline.
+A frozen snapshot is only worth something while it still equals reality, so the
+snapshot-versus-reality comparison is not run here: probing all 408 published
+PyPI files and all 13 published npm versions would make the default pytest run
+fail on a registry outage, a rate limit or a slow CDN rather than on a defect in
+this tree. The ``provenance-claims`` CI job runs the guard with
+``--verify-snapshot`` on every push and pull request instead, which re-measures
+both registries for real and fails when they disagree with the snapshot. The
+drift logic itself is still exercised below, offline, through
+``guard.scan_snapshot``.
 """
 
 from __future__ import annotations
@@ -48,50 +49,12 @@ def _load_guard():
 
 guard = _load_guard()
 
-# Measured live on 2026-12-04 and re-measured live the same day with identical
-# results: every published file's per-file PyPI /provenance endpoint, and every
-# published npm version's attestations endpoint.
-# ``test_frozen_snapshot_matches_the_live_registries`` keeps these two mappings
-# honest by re-measuring the registries for real.
-PYPI_SNAPSHOT: dict[str, bool] = {
-    "4.0.0": False,
-    "4.2.0": False,
-    "5.0.0": False,
-    "5.1.0": True,
-    "5.2.0": True,
-    "5.2.1": True,
-    "5.2.2": True,
-    "5.2.3": True,
-    "5.2.4": True,
-    "5.2.5": True,
-    "5.2.6": True,
-    "5.3.0": True,
-    "5.4.0": True,
-    "5.4.1": True,
-    "5.4.2": True,
-    "5.4.3": True,
-    "5.4.4": True,
-    "5.4.5": True,
-    "5.4.6": True,
-    "5.5.0": True,
-    "5.5.1": True,
-}
-
-NPM_SNAPSHOT: dict[str, bool] = {
-    "2.0.0": False,
-    "5.2.5": False,
-    "5.2.6": False,
-    "5.3.0": False,
-    "5.4.0": False,
-    "5.4.1": False,
-    "5.4.2": False,
-    "5.4.3": False,
-    "5.4.4": False,
-    "5.4.5": True,
-    "5.4.6": True,
-    "5.5.0": True,
-    "5.5.1": True,
-}
+# The frozen registry state lives in the guard, so the ``provenance-claims`` CI
+# job can compare it with the live registries and this module can substitute it
+# for the live probes. One copy, one source of truth: a snapshot duplicated into
+# the tests could drift from the one CI verifies.
+PYPI_SNAPSHOT = guard.PYPI_SNAPSHOT
+NPM_SNAPSHOT = guard.NPM_SNAPSHOT
 
 # A documentation body that states a true PyPI range and nothing else.
 TRUE_RANGE_DOC = (
@@ -169,30 +132,65 @@ def test_main_passes_on_the_repository_docs(monkeypatch) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The snapshot itself, measured live
+# The snapshot itself. The live comparison runs in the provenance-claims CI
+# job (--verify-snapshot); the drift logic is exercised here offline.
 # --------------------------------------------------------------------------- #
 
 
-def test_frozen_snapshot_matches_the_live_registries() -> None:
-    """The recorded snapshot must still be what the registries serve.
+def test_snapshot_matching_the_registries_is_clean() -> None:
+    """The recorded snapshot equals what the registries answered: no problem."""
+    assert guard.scan_snapshot(dict(PYPI_SNAPSHOT), dict(NPM_SNAPSHOT)) == []
 
-    Every other test in this module treats ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT``
-    as the registries. That substitution is only sound while the snapshot still
-    equals reality, so this test drops it and measures both registries for real.
-    A new release, a published file that lost its attestation, or an npm version
-    that gained one all fail here and name the versions that moved, which is what
-    turns a frozen snapshot into a guard instead of a snapshot that quietly
-    passes forever. The guard fails closed, so an unreachable or inconclusive
-    registry is a failure too rather than a silent pass.
-    """
-    assert guard.measure_pypi() == PYPI_SNAPSHOT, (
-        "PYPI_SNAPSHOT no longer matches what pypi.org serves: refresh the "
-        "snapshot from the live registries"
+
+def test_snapshot_drift_is_reported_for_a_version_that_lost_its_attestation() -> None:
+    problems = guard.scan_snapshot({**PYPI_SNAPSHOT, "5.3.0": False}, dict(NPM_SNAPSHOT))
+    assert len(problems) == 1, problems
+    assert "PyPI 5.3.0" in problems[0] and "unattested" in problems[0], problems
+
+
+def test_snapshot_drift_is_reported_for_a_version_that_gained_one() -> None:
+    problems = guard.scan_snapshot(dict(PYPI_SNAPSHOT), {**NPM_SNAPSHOT, "5.4.4": True})
+    assert len(problems) == 1, problems
+    assert "npm 5.4.4" in problems[0] and "attested" in problems[0], problems
+
+
+def test_snapshot_drift_is_reported_for_a_new_release() -> None:
+    problems = guard.scan_snapshot({**PYPI_SNAPSHOT, "5.6.0": True}, dict(NPM_SNAPSHOT))
+    assert any("PyPI 5.6.0" in problem and "not published" in problem for problem in problems), (
+        problems
     )
-    assert guard.measure_npm() == NPM_SNAPSHOT, (
-        "NPM_SNAPSHOT no longer matches what registry.npmjs.org serves: refresh "
-        "the snapshot from the live registries"
+
+
+def test_snapshot_drift_is_reported_for_a_version_that_disappeared() -> None:
+    measured = {version: state for version, state in PYPI_SNAPSHOT.items() if version != "5.0.0"}
+    problems = guard.scan_snapshot(measured, dict(NPM_SNAPSHOT))
+    assert any("PyPI 5.0.0" in problem and "not published" in problem for problem in problems), (
+        problems
     )
+
+
+def test_unmeasurable_registry_fails_the_snapshot_check() -> None:
+    """An inconclusive answer must never leave the snapshot looking verified."""
+    problems = guard.scan_snapshot(None, None)
+    assert len(problems) == 2, problems
+    assert all("could not be compared" in problem for problem in problems), problems
+
+
+def test_main_verify_snapshot_reports_drift(monkeypatch) -> None:
+    """The flag CI passes must turn a drifting snapshot into a non-zero exit."""
+    _registry(monkeypatch, pypi={**PYPI_SNAPSHOT, "5.6.0": True})
+    assert guard.main(["--verify-snapshot"]) == 1
+
+
+def test_main_verify_snapshot_is_clean_when_the_snapshot_matches(monkeypatch) -> None:
+    _registry(monkeypatch)
+    assert guard.main(["--verify-snapshot"]) == 0
+
+
+def test_verify_snapshot_cannot_run_offline(monkeypatch) -> None:
+    """--offline verifies nothing, so it must refuse to vouch for the snapshot."""
+    _registry(monkeypatch)
+    assert guard.main(["--offline", "--verify-snapshot"]) == 1
 
 
 def test_repository_claims_are_all_bound_to_a_probe() -> None:

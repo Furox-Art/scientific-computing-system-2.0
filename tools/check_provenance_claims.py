@@ -33,11 +33,18 @@ and then raised as a problem.
 
 Usage
 -----
-    python tools/check_provenance_claims.py            # text + live probe
-    python tools/check_provenance_claims.py --offline  # text only, no verification
+    python tools/check_provenance_claims.py                    # text + live probe
+    python tools/check_provenance_claims.py --verify-snapshot  # + frozen snapshot check
+    python tools/check_provenance_claims.py --offline          # text only, no verification
 
 Exit codes: 0 clean, 1 a claim problem was found. ``--offline`` is an explicit
 opt-out that verifies nothing; CI always runs the full check.
+
+``--verify-snapshot`` additionally re-measures both registries and compares them
+with ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT`` below, the frozen state the guard's own
+test suite is pinned to. Those tests stay offline by substituting the snapshot
+for the live probes, which is only sound while the snapshot still equals reality,
+so the comparison belongs to CI rather than to pytest.
 """
 
 from __future__ import annotations
@@ -79,6 +86,56 @@ PYPI_JSON_URL = f"https://pypi.org/pypi/{PACKAGE}/json"
 PYPI_PROVENANCE_URL = "https://pypi.org/integrity/{package}/{version}/{filename}/provenance"
 NPM_REGISTRY_URL = f"https://registry.npmjs.org/{PACKAGE}"
 NPM_ATTESTATION_URL = "https://registry.npmjs.org/-/npm/v1/attestations/{package}@{version}"
+
+# The frozen registry state the guard's own test suite is pinned to.
+#
+# ``tests/test_provenance_guard.py`` substitutes these two mappings for the live
+# probes so the unit suite stays hermetic and offline. A frozen snapshot is only
+# worth something while it still equals reality, so ``--verify-snapshot``
+# re-measures both registries and fails the moment they disagree with what is
+# recorded here: a new release, a published file that lost its attestation or an
+# npm version that gained one all fail and name the versions that moved.
+# Measured live on 2026-12-04 and re-measured live the same day with identical
+# results. Refresh both mappings when a release lands.
+PYPI_SNAPSHOT: dict[str, bool] = {
+    "4.0.0": False,
+    "4.2.0": False,
+    "5.0.0": False,
+    "5.1.0": True,
+    "5.2.0": True,
+    "5.2.1": True,
+    "5.2.2": True,
+    "5.2.3": True,
+    "5.2.4": True,
+    "5.2.5": True,
+    "5.2.6": True,
+    "5.3.0": True,
+    "5.4.0": True,
+    "5.4.1": True,
+    "5.4.2": True,
+    "5.4.3": True,
+    "5.4.4": True,
+    "5.4.5": True,
+    "5.4.6": True,
+    "5.5.0": True,
+    "5.5.1": True,
+}
+
+NPM_SNAPSHOT: dict[str, bool] = {
+    "2.0.0": False,
+    "5.2.5": False,
+    "5.2.6": False,
+    "5.3.0": False,
+    "5.4.0": False,
+    "5.4.1": False,
+    "5.4.2": False,
+    "5.4.3": False,
+    "5.4.4": False,
+    "5.4.5": True,
+    "5.4.6": True,
+    "5.5.0": True,
+    "5.5.1": True,
+}
 
 # These files must state the current attested state, not merely mention it.
 REQUIRED_CLAIM_FILES = ("README.md", "SECURITY.md", "docs/supply-chain.md", "docs/npm.md")
@@ -636,6 +693,17 @@ def scan_live() -> tuple[list[str], list[str]]:
     problem, because an inconclusive answer must not be able to make a claim
     pass.
     """
+    problems, notes, _pypi, _npm = _scan_live()
+    return problems, notes
+
+
+def _scan_live() -> tuple[list[str], list[str], dict[str, bool] | None, dict[str, bool] | None]:
+    """:func:`scan_live` plus the measurements it took.
+
+    ``main`` needs the measurements to compare the frozen snapshot against them
+    without probing the registries a second time: 408 PyPI files and 13 npm
+    versions are already enough traffic for one run.
+    """
     problems: list[str] = []
     notes: list[str] = []
 
@@ -687,7 +755,45 @@ def scan_live() -> tuple[list[str], list[str]]:
                 "statement is stale"
             )
 
-    return problems, notes
+    return problems, notes, pypi, npm
+
+
+def _state_word(value: bool | None) -> str:
+    """Describe a snapshot/registry answer, including "the version is gone"."""
+    if value is None:
+        return "not published"
+    return "attested" if value else "unattested"
+
+
+def _snapshot_drift(
+    label: str, snapshot: dict[str, bool], measured: dict[str, bool] | None
+) -> list[str]:
+    """Every version whose recorded state differs from the live registry."""
+    if measured is None:
+        return [
+            f"{label}: the frozen snapshot could not be compared, because the live "
+            "registry could not be measured"
+        ]
+    problems: list[str] = []
+    for version in sorted(set(snapshot) | set(measured), key=_version_key):
+        recorded, actual = snapshot.get(version), measured.get(version)
+        if recorded == actual:
+            continue
+        problems.append(
+            f"{label} {version}: the frozen snapshot records {_state_word(recorded)}, but "
+            f"the live registry answers {_state_word(actual)}"
+        )
+    return problems
+
+
+def scan_snapshot(pypi: dict[str, bool] | None, npm: dict[str, bool] | None) -> list[str]:
+    """Compare the frozen snapshot with what the registries just answered.
+
+    ``None`` means the registry could not be measured, which is a failure here
+    exactly as it is everywhere else in this guard: an inconclusive answer must
+    never leave the snapshot looking verified.
+    """
+    return _snapshot_drift("PyPI", PYPI_SNAPSHOT, pypi) + _snapshot_drift("npm", NPM_SNAPSHOT, npm)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -697,6 +803,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip the live registry probe (text checks only; verifies nothing)",
     )
+    parser.add_argument(
+        "--verify-snapshot",
+        action="store_true",
+        help="also compare PYPI_SNAPSHOT/NPM_SNAPSHOT with the live registries",
+    )
     args = parser.parse_args(argv)
 
     problems = scan_texts()
@@ -704,9 +815,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.offline:
         notes.append("live probe skipped (--offline): no documented claim was verified")
+        if args.verify_snapshot:
+            problems.append(
+                "--verify-snapshot cannot run with --offline: the frozen snapshot can only "
+                "be compared against registries that were actually measured"
+            )
     else:
-        live_problems, notes = scan_live()
+        live_problems, notes, pypi, npm = _scan_live()
         problems.extend(live_problems)
+        if args.verify_snapshot:
+            problems.extend(scan_snapshot(pypi, npm))
+            notes.append("the frozen registry snapshot was compared with the live registries")
 
     for note in notes:
         print(f"note: {note}")
