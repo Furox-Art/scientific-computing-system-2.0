@@ -6,13 +6,21 @@ A guard that only ever returns "clean" is worthless, so the tests below drive
 the failure paths explicitly: a false affirmative claim, a stale range, a stale
 negative, an inconclusive probe and a malformed registry answer must all fail.
 
-No test touches the network. The live probes are replaced by
+Every test but one stays offline. The live probes are replaced by
 ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT``, a frozen copy of what the registries actually
 served on 2026-12-04. The repository's own documentation is checked against that
 snapshot, so a false attestation claim written into README.md, SECURITY.md or
 docs/ makes ``test_repository_docs_match_the_measured_registries`` fail. Refresh
 the snapshot when a release lands; the ``provenance-claims`` CI job re-measures
 the registries for real.
+
+A frozen snapshot is only worth something while it still equals reality. So
+exactly one test here, ``test_frozen_snapshot_matches_the_live_registries``,
+does touch the network on purpose: it re-measures both registries and fails the
+moment they disagree with the recorded snapshot. Without it the snapshot could
+drift away from the registries unnoticed, every other test in this module would
+keep passing, and nobody could tell whether this file still checks anything.
+That test is the single exception; everything else stays hermetic and offline.
 """
 
 from __future__ import annotations
@@ -40,8 +48,11 @@ def _load_guard():
 
 guard = _load_guard()
 
-# Measured live on 2026-12-04: every published file's per-file PyPI /provenance
-# endpoint, and every published npm version's attestations endpoint.
+# Measured live on 2026-12-04 and re-measured live the same day with identical
+# results: every published file's per-file PyPI /provenance endpoint, and every
+# published npm version's attestations endpoint.
+# ``test_frozen_snapshot_matches_the_live_registries`` keeps these two mappings
+# honest by re-measuring the registries for real.
 PYPI_SNAPSHOT: dict[str, bool] = {
     "4.0.0": False,
     "4.2.0": False,
@@ -155,6 +166,33 @@ def test_repository_docs_match_the_measured_registries(monkeypatch) -> None:
 def test_main_passes_on_the_repository_docs(monkeypatch) -> None:
     _registry(monkeypatch)
     assert guard.main([]) == 0
+
+
+# --------------------------------------------------------------------------- #
+# The snapshot itself, measured live
+# --------------------------------------------------------------------------- #
+
+
+def test_frozen_snapshot_matches_the_live_registries() -> None:
+    """The recorded snapshot must still be what the registries serve.
+
+    Every other test in this module treats ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT``
+    as the registries. That substitution is only sound while the snapshot still
+    equals reality, so this test drops it and measures both registries for real.
+    A new release, a published file that lost its attestation, or an npm version
+    that gained one all fail here and name the versions that moved, which is what
+    turns a frozen snapshot into a guard instead of a snapshot that quietly
+    passes forever. The guard fails closed, so an unreachable or inconclusive
+    registry is a failure too rather than a silent pass.
+    """
+    assert guard.measure_pypi() == PYPI_SNAPSHOT, (
+        "PYPI_SNAPSHOT no longer matches what pypi.org serves: refresh the "
+        "snapshot from the live registries"
+    )
+    assert guard.measure_npm() == NPM_SNAPSHOT, (
+        "NPM_SNAPSHOT no longer matches what registry.npmjs.org serves: refresh "
+        "the snapshot from the live registries"
+    )
 
 
 def test_repository_claims_are_all_bound_to_a_probe() -> None:
