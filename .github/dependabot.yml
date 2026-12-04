@@ -7,6 +7,13 @@ updates:
       interval: "monthly"
     labels:
       - "ci"
+    # The CodeQL action steps must all run the same version; mixing them
+    # fails with "Loaded a configuration file for version 'X', but running
+    # version 'Y'". Keep them in one Dependabot group.
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action*"
   - package-ecosystem: "pip"
     directory: "/"
     open-pull-requests-limit: 2
