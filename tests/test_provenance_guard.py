@@ -8,14 +8,14 @@ negative, an inconclusive probe and a malformed registry answer must all fail.
 
 Every test here stays offline. The live probes are replaced by
 ``PYPI_SNAPSHOT``/``NPM_SNAPSHOT``, a frozen copy of what the registries actually
-served on 2026-12-04. The repository's own documentation is checked against that
+served on 2026-12-05. The repository's own documentation is checked against that
 snapshot, so a false attestation claim written into README.md, SECURITY.md or
 docs/ makes ``test_repository_docs_match_the_measured_registries`` fail. Refresh
 the snapshot when a release lands.
 
 A frozen snapshot is only worth something while it still equals reality, so the
-snapshot-versus-reality comparison is not run here: probing all 408 published
-PyPI files and all 13 published npm versions would make the default pytest run
+snapshot-versus-reality comparison is not run here: probing all 425 published
+PyPI files and all 14 published npm versions would make the default pytest run
 fail on a registry outage, a rate limit or a slow CDN rather than on a defect in
 this tree. Every run of the guard that probes the registries compares the answer
 with the snapshot, and the ``provenance-claims`` job in
@@ -60,7 +60,7 @@ NPM_SNAPSHOT = guard.NPM_SNAPSHOT
 # A documentation body that states a true PyPI range and nothing else.
 TRUE_RANGE_DOC = (
     "**PyPI is attested.** Every file of every PyPI release from `5.1.0` through "
-    "`5.5.1` carries a PEP 740 provenance attestation.\n"
+    "`5.5.2` carries a PEP 740 provenance attestation.\n"
 )
 
 
@@ -308,7 +308,7 @@ def test_every_range_in_a_file_is_extracted(monkeypatch, tmp_path: Path) -> None
         },
     )
     ranges, _firsts = guard.documented_claims()
-    assert [(claim.low, claim.high) for claim in ranges] == [("5.1.0", "5.5.1"), ("5.1.0", "5.2.0")]
+    assert [(claim.low, claim.high) for claim in ranges] == [("5.1.0", "5.5.2"), ("5.1.0", "5.2.0")]
 
 
 def test_second_range_in_a_file_is_verified(monkeypatch, tmp_path: Path) -> None:
@@ -389,7 +389,7 @@ def test_missing_watched_file_is_reported(monkeypatch, tmp_path: Path) -> None:
 def _npm_first_doc(version: str) -> str:
     return (
         f"`{version}` is the first npm version with a Sigstore attestation.\n"
-        "\nPyPI: every file of every PyPI release from `5.1.0` through `5.5.1` carries a "
+        "\nPyPI: every file of every PyPI release from `5.1.0` through `5.5.2` carries a "
         "PEP 740 provenance attestation.\n"
     )
 

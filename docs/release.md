@@ -47,7 +47,7 @@ version that PyPI does not serve.
 | npm | `npm-publish.yml` | `workflow_run` after a successful `Release` | trusted publishing first, `NPM_TOKEN` fallback |
 
 **Provenance status.** PyPI Trusted Publishing is registered and working: every
-file of every release from `5.1.0` through `5.5.1` carries a PEP 740
+file of every release from `5.1.0` through `5.5.2` carries a PEP 740
 attestation (the per-file `pypi.org/integrity/.../<file>/provenance` endpoint
 returns `200`; the directory URL returns `404` even when the files are
 attested). The `PYPI_API_TOKEN` fallback remains for recovery, but a token

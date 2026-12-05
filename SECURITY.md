@@ -18,10 +18,11 @@ newest installable 4.x artifacts are `4.2.0`.
 ## Supply chain: PyPI is attested, and npm from 5.4.5
 
 Verified against the live registries on 2026-10-22, npm re-checked on 2026-10-30,
-and both registries re-checked in full on 2026-12-04:
+both registries re-checked in full on 2026-12-04, and re-checked again on
+2026-12-05 after `5.5.2` published:
 
-- **PyPI: attested.** Every file of every release from `5.1.0` through `5.5.1`
-  (381 files) carries a PEP 740 provenance attestation. The per-file endpoint
+- **PyPI: attested.** Every file of every release from `5.1.0` through `5.5.2`
+  (398 files) carries a PEP 740 provenance attestation. The per-file endpoint
   `https://pypi.org/integrity/scientific-computing-system-2.0/<version>/<file>/provenance`
   returns `200`. The project-wide URL
   `https://pypi.org/integrity/scientific-computing-system-2.0/` returns `404`
@@ -31,8 +32,8 @@ and both registries re-checked in full on 2026-12-04:
 - **npm: attested from `5.4.5`.** `5.4.5`, published on 2026-10-23, is the first
   npm version whose attestation endpoint
   `https://registry.npmjs.org/-/npm/v1/attestations/scientific-computing-system-2.0@5.4.5`
-  returns `200` (SLSA provenance v1); `5.4.6`, `5.5.0` and `5.5.1` return `200`
-  as well. Every earlier npm version, including
+  returns `200` (SLSA provenance v1); `5.4.6`, `5.5.0`, `5.5.1` and `5.5.2`
+  return `200` as well. Every earlier npm version, including
   `5.4.4`, returns `404` and has no `attestations` field; those uploads used
   `NPM_TOKEN`, and a token upload cannot mint a Sigstore attestation.
 

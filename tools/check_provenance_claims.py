@@ -100,7 +100,8 @@ NPM_ATTESTATION_URL = "https://registry.npmjs.org/-/npm/v1/attestations/{package
 # recorded here: a new release, a published file that lost its attestation or an
 # npm version that gained one all fail and name the versions that moved.
 # Measured live on 2026-12-04 and re-measured live the same day with identical
-# results. Refresh both mappings when a release lands.
+# results, then re-measured in full on 2026-12-05 after `5.5.2` published.
+# Refresh both mappings when a release lands.
 PYPI_SNAPSHOT: dict[str, bool] = {
     "4.0.0": False,
     "4.2.0": False,
@@ -123,6 +124,7 @@ PYPI_SNAPSHOT: dict[str, bool] = {
     "5.4.6": True,
     "5.5.0": True,
     "5.5.1": True,
+    "5.5.2": True,
 }
 
 NPM_SNAPSHOT: dict[str, bool] = {
@@ -139,6 +141,7 @@ NPM_SNAPSHOT: dict[str, bool] = {
     "5.4.6": True,
     "5.5.0": True,
     "5.5.1": True,
+    "5.5.2": True,
 }
 
 # These files must state the current attested state, not merely mention it.
@@ -705,7 +708,7 @@ def _scan_live() -> tuple[list[str], list[str], dict[str, bool] | None, dict[str
     """:func:`scan_live` plus the measurements it took.
 
     ``main`` needs the measurements to compare the frozen snapshot against them
-    without probing the registries a second time: 408 PyPI files and 13 npm
+    without probing the registries a second time: 425 PyPI files and 14 npm
     versions are already enough traffic for one run.
     """
     problems: list[str] = []

@@ -75,12 +75,12 @@ You still need the PyPI install, so most people can skip it:
 [docs/npm.md](https://furox-art.github.io/scientific-computing-system-2.0/npm/).
 
 **Supply chain: PyPI and npm releases are attested.** Every file of every
-PyPI release from `5.1.0` through `5.5.1` carries a PEP 740 provenance
+PyPI release from `5.1.0` through `5.5.2` carries a PEP 740 provenance
 attestation: the per-file `pypi.org/integrity/.../<file>/provenance` endpoint
-returns `200` (all 381 files re-checked on 2026-12-04; the earlier 330-file
+returns `200` (all 398 files re-checked on 2026-12-05; the earlier 330-file
 check on 2026-10-22 stopped at `5.4.5`). The npm launcher caught up
 on 2026-10-23: `5.4.5` is the first npm version with a Sigstore attestation
-(`200`, SLSA provenance v1), and every npm version from `5.4.5` through `5.5.1`
+(`200`, SLSA provenance v1), and every npm version from `5.4.5` through `5.5.2`
 returns `200`; every earlier npm version, including `5.4.4`,
 returns `404` and has no `attestations` field. Pin digests where provenance is
 absent. What the project does guarantee
