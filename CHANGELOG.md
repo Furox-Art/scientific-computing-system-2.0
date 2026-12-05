@@ -1,3 +1,7 @@
+## [v5.5.2] - 2026-12-05
+
+- Maintenance release: version metadata only. No behaviour, API or dependency change; the npm launcher and the Python distribution stay in lockstep.
+
 ## [v5.5.1] - 2026-11-23
 
 - Validate the public module API, including lazy deprecated modules, and refresh the measured test counts.
