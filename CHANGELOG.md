@@ -56,8 +56,9 @@
 - The release workflow's PyPI recovery gate compared rebuilt artifacts
   byte-for-byte, which can never match for compiled wheels (toolchain link
   UUIDs drift between runner images) and breaks after any post-publish
-  doc fix. Recovery now requires the same artifact set and byte-identical
-  code members, tolerating drift in compiled binaries, RECORD and docs.
+  doc fix. Recovery now requires the same artifact set with full sha256 and size
+equality for every artifact, so rebuilt artifacts must match the
+published ones byte-for-byte.
 - `prof.history._git_commit` now catches `OSError` (which includes
   `PermissionError` from sandboxed spawn denial, e.g. Windows WinError 5)
   in addition to `FileNotFoundError`/`CalledProcessError`, so benchmark

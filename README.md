@@ -27,7 +27,7 @@ current release is **5.5.2**, and PyPI has never published a 2.x version.
 PyPI and npm project names are fixed after publication, so the `-2.0` suffix stays
 even though the version has moved past it.
 
-**53 importable names, 508 public exports, 2,148 tests, 100% branch coverage, MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
+**52 importable names, 508 public exports, 2,244 tests, 100% branch coverage, MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
 
 ## Reproducibility drift is a result, not hidden state
 
@@ -47,7 +47,7 @@ The placeholders above are documentation only; an actual rerun prints the measur
 
 ## Installation
 
-Python 3.11+. [PyPI is the install path](https://pypi.org/project/scientific-computing-system-2.0/):
+Python 3.11-3.13 on Linux, Windows, or macOS. The runtime stack is `numpy>=1.26`, `scipy>=1.11`, `pandas>=2.2`, and `matplotlib>=3.8` (see `pyproject.toml` for the full floors). The `packaging/conda/meta.yaml` recipe in this repo is recipe-only: no conda package is published to a channel, so install via PyPI. [PyPI is the install path](https://pypi.org/project/scientific-computing-system-2.0/):
 
 ```bash
 pip install scientific-computing-system-2.0
@@ -55,7 +55,7 @@ pip install scientific-computing-system-2.0
 
 | Extra | Adds | Use when |
 |---|---|---|
-| `[dev]` | pytest, ruff, mypy, hypothesis, scikit-learn, networkx, pandas-stubs, openpyxl, pyarrow, `numpy>=1.26,<2.5` | contributing |
+| `[dev]` | pytest, pytest-cov, ruff, mypy, hypothesis, scikit-learn, networkx, pandas-stubs, openpyxl, pyarrow, `numpy>=1.26,<2.5` | contributing |
 | `[test]` | pytest, pytest-cov, hypothesis, scikit-learn, `networkx>=3.0` | running the suite only |
 | `[docs]` | mkdocs, mkdocs-material, mkdocstrings | building the site |
 | `[gpu]` | cupy-cuda12x | using the optional `cds2.gpu` backend |
@@ -69,7 +69,7 @@ toolchain is available and **fall back silently** to pure NumPy otherwise, so
 operations.
 
 **npm (optional).** A same-named npm package is a **thin Node launcher shim** —
-five files, ~9 KB, no Python — that provides the `scs2` command and calls
+five files, ~10 KB packed (~27 KB unpacked), no Python — that provides the `scs2` command and calls
 `python -m cds2.cli`; `npx scientific-computing-system-2.0` runs the same shim.
 You still need the PyPI install, so most people can skip it:
 [docs/npm.md](https://furox-art.github.io/scientific-computing-system-2.0/npm/).
@@ -146,7 +146,7 @@ python -m cds2 info
 
 ## Modules
 
-47 flat modules plus 6 subpackages; 47 generated API pages. `*` marks [deprecated](https://furox-art.github.io/scientific-computing-system-2.0/deprecated/) modules.
+46 flat modules plus 6 subpackages; 47 generated API pages. `*` marks [deprecated](https://furox-art.github.io/scientific-computing-system-2.0/deprecated/) modules.
 
 | Module | What it does | Entry points |
 |---|---|---|
@@ -225,7 +225,7 @@ Of the 13 measured cases, **CDS v2 was slower in 5**: `dataframe summary` 1.82x,
 | Page | What is in it |
 |---|---|
 | [Getting started](https://furox-art.github.io/scientific-computing-system-2.0/getting-started/) | install plus a ten-minute tour, one section per domain |
-| [Modules overview](https://furox-art.github.io/scientific-computing-system-2.0/modules/) | every module with its backing library |
+| [Modules overview](https://furox-art.github.io/scientific-computing-system-2.0/modules/) | the flagship modules with their backing libraries |
 | [Examples](https://furox-art.github.io/scientific-computing-system-2.0/examples/) · [Recipes](https://furox-art.github.io/scientific-computing-system-2.0/recipes/) | runnable scripts; copy-paste snippets |
 | [Case studies](https://furox-art.github.io/scientific-computing-system-2.0/case-studies/) | reproducible end-to-end workflows |
 | [Validation](https://furox-art.github.io/scientific-computing-system-2.0/validation-and-reproducibility/) · [research-readiness](https://furox-art.github.io/scientific-computing-system-2.0/research-readiness/) | what is verified, and how |
@@ -244,7 +244,7 @@ pytest --cov=cds2 --cov-fail-under=100   # the gate is fail_under=100
 mkdocs serve                              # docs at http://127.0.0.1:8000
 ```
 
-Coverage below 100% fails CI, so new code needs tests on success *and* error paths. Full rules in [CONTRIBUTING.md](https://github.com/Furox-Art/scientific-computing-system-2.0/blob/main/CONTRIBUTING.md).
+Coverage below 100% fails CI, so new code needs tests on success *and* error paths. Releases start from a version bump to `src/cds2/_version.py` on `main` (see [docs/release.md](docs/release.md)). Full rules in [CONTRIBUTING.md](https://github.com/Furox-Art/scientific-computing-system-2.0/blob/main/CONTRIBUTING.md).
 
 ## Deprecated modules
 

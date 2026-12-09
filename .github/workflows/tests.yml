@@ -162,7 +162,7 @@ jobs:
       - name: Run tests
         run: pytest --cov=cds2 --cov-report=term-missing
 
-  # Property-based tests (hypothesis) run separately with a higher example count.
+  # Property-based tests (hypothesis) run separately with a fixed seed for reproducibility.
   property-tests:
     needs: lint
     runs-on: ubuntu-latest

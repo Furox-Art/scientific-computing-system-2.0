@@ -10,8 +10,8 @@ metadata:
 
 The NumPy build of Scientific Computing System. It is the same scientific
 project family as `scientific-computing-system`, but depends on the numerical
-stack and offers 47 flat modules plus 6 subpackages, 508 public exports, and
-2,148 tests with a 100% branch-coverage gate.
+stack and offers 46 flat modules plus 6 subpackages, 508 public exports, and
+2,244 tests with a 100% branch-coverage gate.
 
 `2.0` in the package and repository name identifies this NumPy generation, not
 the version. The current release is **5.5.2**; import and CLI are `cds2`.
@@ -34,7 +34,7 @@ pip install scientific-computing-system-2.0
 # extras: [dev] [test] [docs] [gpu] [all]
 ```
 
-Python 3.10+. `python -m cds2` is equivalent to the `cds2` console script.
+Python 3.11+. `python -m cds2` is equivalent to the `cds2` console script.
 
 ## Python quick start
 

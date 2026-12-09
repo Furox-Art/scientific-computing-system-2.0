@@ -12,6 +12,9 @@ upload, never by hand.
    - `src/cds2/_version.py` -> `__version__ = "X.Y.Z"`
    - `package.json` -> `"version": "X.Y.Z"`
    - `CITATION.cff` -> `version: "X.Y.Z"`
+   - `codemeta.json` -> `"version": "X.Y.Z"`
+   - `packaging/conda/meta.yaml` -> `{% set version = "X.Y.Z" %}` (and refresh its sha256)
+   - `SKILL.md` -> `metadata.version` in the front matter
 3. Commit and merge to `main`. No tag is pushed by hand.
 
 A merge that changes `src/cds2/_version.py` runs
@@ -23,7 +26,7 @@ A merge that changes `src/cds2/_version.py` runs
   the benchmark regression gate on Python 3.12;
 - builds the sdist and pure-Python fallback wheel (`CDS_PURE=1`), plus
   compiled wheels with cibuildwheel for Linux/macOS/Windows on CPython
-  3.10-3.13;
+  3.11-3.13;
 - publishes to PyPI;
 - smoke-tests the published wheel on all three operating systems, using the
   artifact built in the run (never a registry download);

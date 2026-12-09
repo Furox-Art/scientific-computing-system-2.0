@@ -1,6 +1,6 @@
 # Modules overview
 
-cds2 ships forty-six importable modules plus a CLI. Every heavy computation is
+cds2 ships 46 flat public modules (plus 6 subpackages) and a CLI — 52 public modules in total, documented by 47 generated API pages. Every heavy computation is
 delegated to NumPy/SciPy; pandas carries tabular data; matplotlib renders
 figures.
 
@@ -49,6 +49,22 @@ Two thin wrappers, `cds2.special` and `cds2.distributions`, are
 | [`cds2.quantum`](api/quantum.md) | NumPy | statevector circuit simulator up to 16 qubits |
 | [`cds2.nlp`](api/nlp.md) | NumPy | scalar autograd, BPE tokenizer, attention, mini-GPT forward pass |
 | [`cds2.cli`](api/cli.md) | argparse | `cds2` console entry point |
+
+| [`cds2.bayesopt`](api/bayesopt.md) | NumPy | Gaussian Process and Bayesian optimization. |
+| [`cds2.combinatorial`](api/combinatorial.md) | NumPy | Discrete optimization: TSP heuristics, knapsack, assignment, LCS. |
+| [`cds2.data_analysis`](api/data_analysis.md) | pandas | Pandas-backed DataSet and DataFrame bridge. |
+| [`cds2.epidemiology`](api/epidemiology.md) | NumPy | Compartmental epidemic models: SIR/SEIR simulation and analysis. |
+| [`cds2.finance`](api/finance.md) | NumPy | Quantitative finance: returns, risk metrics, Black-Scholes, VaR. |
+| [`cds2.game_theory`](api/game_theory.md) | NumPy | Two-player games: Nash equilibria, dominance, iterated prisoner's dilemma. |
+| [`cds2.genetics`](api/genetics.md) | NumPy | DNA sequence analysis: alignment, ORFs, k-mers. |
+| [`cds2.guided_fit`](api/guided_fit.md) | matplotlib | Guided scientific fitting adds a user-controlled workflow on top of the low-level optimization API. |
+| [`cds2.image`](api/image.md) | NumPy | Grayscale image processing: convolution, edges, morphology. |
+| [`cds2.pde`](api/pde.md) | NumPy | Partial differential equations: heat and wave equations in 1D/2D. |
+| [`cds2.reliability`](api/reliability.md) | NumPy | Survival analysis and reliability: Kaplan-Meier, Weibull, MTBF. |
+| [`cds2.sde`](api/sde.md) | NumPy | Stochastic differential equations: Euler-Maruyama and Milstein ensembles. |
+| [`cds2.spatial`](api/spatial.md) | NumPy | Spatial statistics: Moran's I, Geary's C, nearest-neighbor index. |
+| [`cds2.text`](api/text.md) | NumPy | Lightweight text analysis: TF-IDF, similarity, summaries. |
+| [`cds2.wavelets`](api/wavelets.md) | NumPy | Haar wavelet transforms and wavelet denoising. |
 
 ## Import styles
 

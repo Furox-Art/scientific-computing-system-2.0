@@ -47,5 +47,7 @@ exercise both success and error paths of any new code.
 
 ## Releasing
 
-See [docs/release.md](docs/release.md) - tags drive automated builds and
-PyPI publication.
+See [docs/release.md](docs/release.md) - releases are driven by a version
+bump to `src/cds2/_version.py` on `main`: `release-on-version-bump.yml`
+dispatches `release.yml`, which publishes to PyPI and only then creates
+the tag and GitHub Release.

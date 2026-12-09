@@ -2,7 +2,7 @@
 
 ## Installation
 
-CDS v2 requires Python 3.10+ and installs its scientific dependencies
+CDS v2 requires Python 3.11-3.13 on Linux, Windows, or macOS and installs its scientific dependencies
 automatically:
 
 ```bash
@@ -224,6 +224,8 @@ cds2 entropy "0.25,0.25,0.25,0.25"
 cds2 units 5 --from-unit km --to-unit mile
 cds2 solve --coeffs "1,-5,6"
 cds2 plot 1,3,2,5,4 --file out.png
+cds2 guided-fit data.csv --x year --y value
+cds2 guided-fit-rerun guided-fit-results/guided_fit_manifest.json
 ```
 
 ## Relationship to CDS v1.x
