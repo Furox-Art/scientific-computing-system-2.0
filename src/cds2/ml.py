@@ -10,6 +10,8 @@ from scipy import sparse as sp_sparse
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
+from ._validation import finite_array, integer_array, require_integer
+
 if TYPE_CHECKING:
     pass
 
@@ -55,9 +57,11 @@ class StandardScaler:
         self.scale_: FloatArray | None = None
 
     def fit(self, x: object) -> StandardScaler:
-        arr = np.asarray(x, dtype=float)
+        arr = finite_array(x, "x")
         if arr.ndim == 1:
             arr = arr.reshape(-1, 1)
+        if arr.shape[0] == 0:
+            raise ValueError("x must contain at least one sample")
         self.mean_ = np.asarray(arr.mean(axis=0))
         std = arr.std(axis=0)
         self.scale_ = np.where(std == 0, 1.0, std)
@@ -67,9 +71,11 @@ class StandardScaler:
         if self.mean_ is None or self.scale_ is None:
             msg = "scaler is not fitted"
             raise RuntimeError(msg)
-        arr = np.asarray(x, dtype=float)
+        arr = finite_array(x, "x")
         if arr.ndim == 1:
             arr = arr.reshape(-1, 1)
+        if arr.shape[1] != self.mean_.shape[0]:
+            raise ValueError("x has a different number of features than the fitted data")
         return np.asarray((arr - self.mean_) / self.scale_)
 
     def fit_transform(self, x: object) -> FloatArray:
@@ -119,9 +125,11 @@ class LinearRegression:
 
     def fit(self, x: object, y: object) -> LinearRegression:
         design = self._design(x)
-        target = np.asarray(y, dtype=float).ravel()
+        target = finite_array(y, "y").ravel()
+        if design.shape[0] != target.shape[0]:
+            raise ValueError("x and y have inconsistent numbers of samples")
         solution, *_rest = np.linalg.lstsq(design, target, rcond=None)
-        self.coef_ = solution[:-1]
+        self.coef_ = np.asarray(solution[:-1], dtype=np.float64)
         self.intercept_ = float(solution[-1])
         return self
 
@@ -137,7 +145,7 @@ class LinearRegression:
 
     @staticmethod
     def _design(x: object) -> FloatArray:
-        arr = np.asarray(x, dtype=float)
+        arr = finite_array(x, "x")
         if arr.ndim == 1:
             arr = arr.reshape(-1, 1)
         return np.hstack([arr, np.ones((arr.shape[0], 1))])
@@ -162,7 +170,7 @@ class LogisticRegression:
         l2: float = 0.0,
     ) -> None:
         self.learning_rate = learning_rate
-        self.max_iter = max_iter
+        self.max_iter = require_integer(max_iter, "max_iter")
         self.l2 = l2
         self.coef_: FloatArray | None = None
         self.intercept_: float = 0.0
@@ -230,8 +238,8 @@ class KMeans:
     def __init__(
         self, n_clusters: int = 8, max_iter: int = 300, tol: float = 1e-8, seed: int | None = None
     ) -> None:
-        self.n_clusters = n_clusters
-        self.max_iter = max_iter
+        self.n_clusters = require_integer(n_clusters, "n_clusters")
+        self.max_iter = require_integer(max_iter, "max_iter")
         self.tol = tol
         self.seed = seed
         self.cluster_centers_: FloatArray | None = None
@@ -239,13 +247,11 @@ class KMeans:
         self.inertia_: float | None = None
 
     def fit(self, x: object) -> KMeans:
-        points = np.asarray(x, dtype=float)
+        points = finite_array(x, "x")
         if points.ndim == 1:
             points = points.reshape(-1, 1)
         if points.ndim != 2 or points.shape[0] == 0 or points.shape[1] == 0:
             raise ValueError("x must contain a non-empty 2-D feature matrix")
-        if not bool(np.all(np.isfinite(points))):
-            raise ValueError("x must contain only finite values")
         n_samples = points.shape[0]
         if not 1 <= self.n_clusters <= n_samples:
             raise ValueError("n_clusters must be between 1 and number of samples")
@@ -360,17 +366,15 @@ class PCA:
     """Principal component analysis via SVD of the centered data."""
 
     def __init__(self, n_components: int = 2) -> None:
-        self.n_components = n_components
+        self.n_components = require_integer(n_components, "n_components")
         self.components_: FloatArray | None = None
         self.explained_variance_ratio_: FloatArray | None = None
         self.mean_: FloatArray | None = None
 
     def fit(self, x: object) -> PCA:
-        arr = np.asarray(x, dtype=float)
+        arr = finite_array(x, "x")
         if arr.ndim != 2 or arr.shape[0] == 0 or arr.shape[1] == 0:
             raise ValueError("PCA expects a non-empty 2-D array of shape (n_samples, n_features)")
-        if not bool(np.all(np.isfinite(arr))):
-            raise ValueError("x must contain only finite values")
         k = self.n_components
         if not 1 <= k <= min(arr.shape):
             raise ValueError("n_components must be between 1 and min(n_samples, n_features)")
@@ -390,11 +394,9 @@ class PCA:
     def transform(self, x: object) -> FloatArray:
         if self.components_ is None or self.mean_ is None:
             raise RuntimeError("model is not fitted")
-        arr = np.asarray(x, dtype=float)
+        arr = finite_array(x, "x")
         if arr.ndim != 2 or arr.shape[1] != self.mean_.size:
             raise ValueError("x has a different number of features than the fitted data")
-        if not bool(np.all(np.isfinite(arr))):
-            raise ValueError("x must contain only finite values")
         return np.asarray((arr - self.mean_) @ self.components_.T, dtype=np.float64)
 
     def fit_transform(self, x: object) -> FloatArray:
@@ -405,20 +407,18 @@ class KNeighborsClassifier:
     """k-nearest-neighbour classifier backed by a KD-tree."""
 
     def __init__(self, n_neighbors: int = 5) -> None:
-        self.n_neighbors = n_neighbors
+        self.n_neighbors = require_integer(n_neighbors, "n_neighbors")
         self._tree: cKDTree | None = None
         self._targets: NDArray[np.int64] | None = None
         self._n_features: int | None = None
 
     def fit(self, x: object, y: object) -> KNeighborsClassifier:
-        points = np.asarray(x, dtype=float)
+        points = finite_array(x, "x")
         if points.ndim == 1:
             points = points.reshape(-1, 1)
         if points.ndim != 2 or points.shape[0] == 0 or points.shape[1] == 0:
             raise ValueError("x must contain a non-empty 2-D feature matrix")
-        if not bool(np.all(np.isfinite(points))):
-            raise ValueError("x must contain only finite values")
-        targets = np.asarray(y, dtype=np.int64)
+        targets = integer_array(y, "y")
         if targets.ndim != 1 or targets.shape[0] != points.shape[0]:
             raise ValueError("y must be 1-D and match the number of samples")
         if not 1 <= self.n_neighbors <= points.shape[0]:
@@ -487,8 +487,11 @@ def make_blobs(
 def _classification_arrays(
     y_true: object, y_pred: object
 ) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
-    truth = np.asarray(y_true, dtype=np.int64)
-    predicted = np.asarray(y_pred, dtype=np.int64)
+    try:
+        truth = integer_array(y_true, "y_true")
+        predicted = integer_array(y_pred, "y_pred")
+    except TypeError as exc:
+        raise ValueError("classification targets must be integers") from exc
     if truth.ndim != 1 or predicted.ndim != 1:
         raise ValueError("classification targets must be 1-D")
     if truth.shape != predicted.shape:

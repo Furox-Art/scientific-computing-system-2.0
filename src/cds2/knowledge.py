@@ -13,6 +13,10 @@ class Concept:
     name: str
     summary: str = ""
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not isinstance(self.summary, str):
+            raise TypeError("concept name and summary must be strings")
+
 
 @dataclass(frozen=True)
 class Relation:
@@ -116,9 +120,12 @@ class KnowledgeGraph:
 
     def has_cycle(self) -> bool:
         """Detect whether the directed graph contains a cycle."""
+        # Count indegrees from the deduplicated adjacency sets so parallel
+        # relations added twice do not inflate degrees (false cycle reports).
         indegree = {name: 0 for name in self.concepts}
-        for relation in self.relations:
-            indegree[relation.target] += 1
+        for targets in self._adjacency.values():
+            for target in targets:
+                indegree[target] += 1
         ready = deque(name for name, degree in indegree.items() if degree == 0)
         processed = 0
         while ready:
@@ -144,6 +151,15 @@ class Notebook:
         tags: list[str] | None = None,
         linked_concepts: list[str] | None = None,
     ) -> Note:
+        if tags is not None and (
+            isinstance(tags, str) or not all(isinstance(tag, str) for tag in tags)
+        ):
+            raise TypeError("tags must be a sequence of strings")
+        if linked_concepts is not None and (
+            isinstance(linked_concepts, str)
+            or not all(isinstance(item, str) for item in linked_concepts)
+        ):
+            raise TypeError("linked_concepts must be a sequence of strings")
         note = Note(
             title=title,
             body=body,

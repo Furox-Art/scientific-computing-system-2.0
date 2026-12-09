@@ -8,6 +8,8 @@ from typing import Literal
 import numpy as np
 import scipy.linalg as sla
 
+from ._validation import finite_number
+
 __all__ = [
     "EigenResult",
     "SVDResult",
@@ -53,14 +55,19 @@ class LeastSquaresResult:
     singular_values: np.ndarray
 
 
-def _as_numeric(a: object) -> np.ndarray:
+def _as_numeric(a: object, name: str = "array") -> np.ndarray:
     raw = np.asarray(a)
+    if raw.dtype.kind not in "iufc":
+        raise TypeError(f"{name} must be a numeric array, got dtype {raw.dtype}")
     dtype = np.complex128 if np.iscomplexobj(raw) else np.float64
-    return np.asarray(a, dtype=dtype)
+    arr = np.asarray(a, dtype=dtype)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} entries must be finite")
+    return arr
 
 
 def _as_matrix(a: object, name: str) -> np.ndarray:
-    arr = _as_numeric(a)
+    arr = _as_numeric(a, name)
     if arr.ndim != 2 or arr.shape[0] != arr.shape[1]:
         raise ValueError(f"{name} must be a square 2-D array")
     return arr
@@ -68,8 +75,11 @@ def _as_matrix(a: object, name: str) -> np.ndarray:
 
 def solve(a: object, b: object) -> np.ndarray:
     a_arr = _as_matrix(a, "a")
-    b_arr = _as_numeric(b)
-    return np.asarray(np.linalg.solve(a_arr, b_arr))
+    b_arr = _as_numeric(b, "b")
+    solution = np.asarray(np.linalg.solve(a_arr, b_arr))
+    if not np.all(np.isfinite(solution)):
+        raise OverflowError("solution overflow: result is not finite")
+    return solution
 
 
 def det(a: object) -> float | complex:
@@ -122,6 +132,8 @@ def matrix_power(a: object, n: int) -> np.ndarray:
 
 def rank(a: object, tol: float | None = None) -> int:
     arr = _as_numeric(a)
+    if tol is not None:
+        tol = finite_number(tol, "tol")
     return int(np.linalg.matrix_rank(arr) if tol is None else np.linalg.matrix_rank(arr, tol=tol))
 
 

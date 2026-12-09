@@ -12,6 +12,7 @@ from scipy import optimize as spo
 from scipy.stats import norm
 
 from cds2 import linalg as cds2_linalg
+from cds2._validation import finite_array, finite_number, require_integer
 
 __all__ = [
     "GaussianProcess",
@@ -84,6 +85,9 @@ class GaussianProcess:
         sigma_f: float = 1.0,
         noise: float = 1e-8,
     ) -> None:
+        length_scale = finite_number(length_scale, "length_scale")
+        sigma_f = finite_number(sigma_f, "sigma_f")
+        noise = finite_number(noise, "noise")
         if length_scale <= 0 or sigma_f <= 0 or noise < 0:
             msg = "length_scale and sigma_f must be >0, noise >=0"  # pragma: no cover
             raise ValueError(msg)  # pragma: no cover
@@ -101,7 +105,7 @@ class GaussianProcess:
         if x_arr.ndim != 2:
             msg = "x_train must be 2-D"  # pragma: no cover
             raise ValueError(msg)  # pragma: no cover
-        y_arr = np.asarray(y_train, dtype=float).ravel()
+        y_arr = finite_array(y_train, "y_train").ravel()
         if y_arr.size != x_arr.shape[0]:
             msg = "x_train and y_train must have matching first dimension"  # pragma: no cover
             raise ValueError(msg)  # pragma: no cover
@@ -122,9 +126,9 @@ class GaussianProcess:
         # solve for alpha = K^{-1} y via Cholesky
         # Use triangular solves via scipy for stability
         # Solve L * v = y  -> v
-        v_vec = sla.solve_triangular(lower, y_arr, lower=True, check_finite=False)
+        v_vec = sla.solve_triangular(lower, y_arr, lower=True)
         # Solve L.T * alpha = v
-        alpha = sla.solve_triangular(lower.T, v_vec, lower=False, check_finite=False)
+        alpha = sla.solve_triangular(lower.T, v_vec, lower=False)
         self.X_train_ = np.asarray(x_arr, dtype=float)
         self.y_train_ = np.asarray(y_arr, dtype=float)
         self.L_ = np.asarray(lower, dtype=float)
@@ -144,7 +148,7 @@ class GaussianProcess:
         # mean
         mu = k_star @ self.alpha_
         # variance via triangular solve: v = L^{-1} K_star^T
-        v_mat = sla.solve_triangular(self.L_, k_star.T, lower=True, check_finite=False)
+        v_mat = sla.solve_triangular(self.L_, k_star.T, lower=True)
         k_star_star = float(self.sigma_f**2)
         # var = k(x*, x*) - v^T v for each x*
         var = k_star_star - np.sum(v_mat * v_mat, axis=0)
@@ -172,10 +176,12 @@ def expected_improvement(
     xi:
         Exploration-exploitation trade-off.
     """
-    mu_arr = np.asarray(mu, dtype=float)
-    sigma_arr = np.asarray(sigma, dtype=float)
-    best = float(best_f)
-    xi_val = float(xi)
+    mu_arr = finite_array(mu, "mu")
+    sigma_arr = finite_array(sigma, "sigma")
+    if np.any(sigma_arr < 0):
+        raise ValueError("sigma must be non-negative")
+    best = finite_number(best_f, "best_f")
+    xi_val = finite_number(xi, "xi")
     # broadcast shapes: mu_arr and sigma_arr should be compatible
     # handle scalar vs array
     imp = best - mu_arr - xi_val
@@ -200,9 +206,11 @@ def upper_confidence_bound(
     quantity; for minimization the optimizer uses ``-mu + kappa*sigma``
     (i.e. ``upper_confidence_bound(-mu, sigma)``).
     """
-    mu_arr = np.asarray(mu, dtype=float)
-    sigma_arr = np.asarray(sigma, dtype=float)
-    k = float(kappa)
+    mu_arr = finite_array(mu, "mu")
+    sigma_arr = finite_array(sigma, "sigma")
+    if np.any(sigma_arr < 0):
+        raise ValueError("sigma must be non-negative")
+    k = finite_number(kappa, "kappa")
     return np.asarray(mu_arr + k * sigma_arr, dtype=float)
 
 
@@ -226,24 +234,15 @@ def _eval_objective(
     arr = np.asarray(x, dtype=float)
     try:
         val = objective(arr)
-        v_arr = np.asarray(val, dtype=float)
-        if v_arr.size == 0:
-            msg = "objective returned empty value"  # pragma: no cover
-            raise ValueError(msg)  # pragma: no cover
-        # squeeze to scalar if needed
-        if v_arr.size == 1:
-            return float(v_arr.squeeze())
-        return float(v_arr.flat[0])  # pragma: no cover
-    except Exception as first_exc:  # pragma: no cover
-        # try unpacked call for objectives expecting *x  # pragma: no cover
-        try:  # pragma: no cover
-            val2 = objective(*arr.tolist())  # pragma: no cover
-            v_arr2 = np.asarray(val2, dtype=float)  # pragma: no cover
-            if v_arr2.size == 1:  # pragma: no cover
-                return float(v_arr2.squeeze())  # pragma: no cover
-            return float(v_arr2.flat[0])  # pragma: no cover
-        except Exception:  # pragma: no cover
-            raise first_exc  # pragma: no cover
+    except Exception:  # pragma: no cover
+        val = objective(*arr.tolist())  # pragma: no cover
+    v_arr = np.asarray(val, dtype=float)
+    if v_arr.size == 0:
+        msg = "objective returned empty value"  # pragma: no cover
+        raise ValueError(msg)  # pragma: no cover
+    if v_arr.size != 1:
+        raise ValueError("objective must return a scalar value")
+    return finite_number(float(v_arr.squeeze()), "objective value")
 
 
 def bayes_opt(
@@ -272,6 +271,8 @@ def bayes_opt(
     seed:
         Random seed for reproducibility.
     """
+    n_init = require_integer(n_init, "n_init")
+    n_iter = require_integer(n_iter, "n_iter")
     if n_init < 1:
         msg = "n_init must be >= 1"  # pragma: no cover
         raise ValueError(msg)  # pragma: no cover

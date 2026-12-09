@@ -51,7 +51,7 @@ class TestSeasonalDecompose:
         series = _seasonal_series()
         result = timeseries.seasonal_decompose(series, period=12)
         interior = result.residual.dropna().abs().max()
-        assert interior < 1e-9 or interior < 0.5
+        assert interior < 1e-9
 
     def test_multiplicative_runs(self) -> None:
         t_values = np.arange(48, dtype=float)

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from ._validation import finite_array, require_integer
 from .stats import TestResult
 
 __all__ = [
@@ -100,7 +101,8 @@ def seasonal_decompose(series: object, period: int, model: str = "additive") -> 
 
 def acf(x: object, nlags: int = 20) -> np.ndarray:
     """Sample autocorrelation function (biased estimator), lags 0..nlags."""
-    values = np.asarray(x, dtype=float).ravel()
+    values = finite_array(x, "x").ravel()
+    nlags = require_integer(nlags, "nlags")
     n = values.size
     if not 0 <= nlags <= n - 1:
         msg = "nlags must be between 0 and n-1"
@@ -115,7 +117,8 @@ def acf(x: object, nlags: int = 20) -> np.ndarray:
 
 def pacf(x: object, nlags: int = 20) -> np.ndarray:
     """Partial autocorrelation function via the Durbin-Levinson recursion."""
-    values = np.asarray(x, dtype=float).ravel()
+    values = finite_array(x, "x").ravel()
+    nlags = require_integer(nlags, "nlags")
     n = values.size
     if nlags < 1 or nlags > n - 2:
         msg = "nlags must satisfy 1 <= nlags <= n-2"

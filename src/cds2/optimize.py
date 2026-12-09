@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import optimize as spo
 
+from ._validation import finite_array
+
 __all__ = [
     "OptimizationResult",
     "LinprogResult",
@@ -205,9 +207,9 @@ def curve_fit(
     bounds, solver selection and an optional Jacobian. The returned diagnostics
     are computed on the original (unweighted) residuals for easy model checking.
     """
-    x_values = np.asarray(xdata, dtype=float)
-    y_values = np.asarray(ydata, dtype=float)
-    sigma_values = None if sigma is None else np.asarray(sigma, dtype=float)
+    x_values = finite_array(xdata, "xdata")
+    y_values = finite_array(ydata, "ydata")
+    sigma_values = None if sigma is None else finite_array(sigma, "sigma")
     params, covariance = spo.curve_fit(
         f,
         x_values,
@@ -228,7 +230,16 @@ def curve_fit(
     rmse = float(np.sqrt(np.mean(squared_residuals)))
     centered = y_values - float(np.mean(y_values))
     total_sum_squares = float(np.sum(centered * centered))
-    r_squared = None if total_sum_squares == 0.0 else float(1.0 - rss / total_sum_squares)
+    if total_sum_squares == 0.0:
+        r_squared = None
+    else:
+        scale = max(float(np.max(np.abs(residuals))), float(np.max(np.abs(centered))))
+        scaled_ratio = (
+            float(np.sum((residuals / scale) ** 2) / np.sum((centered / scale) ** 2))
+            if scale > 0
+            else 0.0
+        )
+        r_squared = float(1.0 - scaled_ratio)
     with np.errstate(invalid="ignore"):
         parameter_std = np.sqrt(np.diag(covariance_array))
 

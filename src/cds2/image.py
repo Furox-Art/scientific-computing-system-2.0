@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "EdgeResult",
     "binarize",
@@ -26,7 +28,7 @@ ImageLike = Sequence[Sequence[float]] | FloatArray
 
 
 def _as_image(img: ImageLike) -> FloatArray:
-    array = np.asarray(img, dtype=float)
+    array = finite_array(img, "image")
     if array.ndim != 2 or array.size == 0:
         msg = "image must be a non-empty 2-D array"
         raise ValueError(msg)
@@ -34,7 +36,7 @@ def _as_image(img: ImageLike) -> FloatArray:
 
 
 def _as_square_kernel(kernel: ImageLike) -> FloatArray:
-    array = np.asarray(kernel, dtype=float)
+    array = finite_array(kernel, "kernel")
     side_ok = array.ndim == 2 and array.shape[0] == array.shape[1]
     if not side_ok or array.shape[0] % 2 == 0 or array.shape[0] < 1:
         msg = "kernel must be square with an odd side"
@@ -67,6 +69,8 @@ def convolve2d(image: ImageLike, kernel: ImageLike, mode: str = "same") -> Float
 
 def gaussian_kernel(size: int = 5, sigma: float = 1.0) -> FloatArray:
     """Separable Gaussian kernel normalized to unit sum."""
+    size = require_integer(size, "size")
+    sigma = finite_number(sigma, "sigma")
     if size < 3 or size % 2 == 0:
         msg = "kernel size must be odd and at least 3"
         raise ValueError(msg)
@@ -120,11 +124,14 @@ def downsample(image: ImageLike, factor: int = 2, method: str = "mean") -> Float
     if method not in ("mean", "max", "min"):
         msg = "method must be mean, max or min"
         raise ValueError(msg)
+    factor = require_integer(factor, "factor")
     if factor < 2:
         msg = "factor must be at least 2"
         raise ValueError(msg)
     height = (img.shape[0] // factor) * factor
     width = (img.shape[1] // factor) * factor
+    if height == 0 or width == 0:
+        raise ValueError("image is smaller than the downsample factor")
     blocks = img[:height, :width].reshape(height // factor, factor, width // factor, factor)
     if method == "mean":
         reduced = blocks.mean(axis=(1, 3))
@@ -137,6 +144,7 @@ def downsample(image: ImageLike, factor: int = 2, method: str = "mean") -> Float
 
 def binarize(image: ImageLike, threshold: float) -> FloatArray:
     """Threshold an image into a 0/1 mask of pixels strictly above ``threshold``."""
+    threshold = finite_number(threshold, "threshold")
     img = _as_image(image)
     return np.asarray((img > threshold).astype(float), dtype=float)
 

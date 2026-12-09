@@ -16,6 +16,8 @@ import tracemalloc
 from collections.abc import Callable
 from typing import Any
 
+from .._validation import require_integer
+
 
 @dataclasses.dataclass(frozen=True)
 class ProfileResult:
@@ -83,7 +85,9 @@ def _measure_once(
     memory in bytes observed for that one call. Memory tracking is scoped to
     the call so imports and module-level setup are not counted.
     """
-    tracemalloc.start()
+    started_here = not tracemalloc.is_tracing()
+    if started_here:
+        tracemalloc.start()
     try:
         t0 = time.perf_counter()
         c0 = os.times()
@@ -92,7 +96,8 @@ def _measure_once(
         c1 = os.times()
     finally:
         _, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
+        if started_here:
+            tracemalloc.stop()
     return result, t1 - t0, (c1.user + c1.system) - (c0.user + c0.system), peak
 
 
@@ -130,17 +135,21 @@ def profile(
         r = cds2.prof.profile(np.linalg.solve, A, b, repeats=3)
         print(r.wall_median)
     """
+    repeats = require_integer(repeats, "repeats")
     if repeats < 1:
         raise ValueError("repeats must be >= 1")
     name = _callable_name(fn)
     bound = functools.partial(fn, *args, **kw)
 
-    tracemalloc.start()
+    started_here = not tracemalloc.is_tracing()
+    if started_here:
+        tracemalloc.start()
     try:
         walls, cpus = _repeats_times(bound, repeats)
     finally:
         _, peak = tracemalloc.get_traced_memory()
-        tracemalloc.stop()
+        if started_here:
+            tracemalloc.stop()
 
     return ProfileResult(
         name=name,

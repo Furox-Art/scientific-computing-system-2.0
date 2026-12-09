@@ -8,6 +8,8 @@ import math
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_number, require_integer
+
 __all__ = [
     "GATES",
     "QuantumCircuit",
@@ -66,6 +68,7 @@ class QuantumCircuit:
     """Dense statevector simulator over ``n`` qubits (little-endian ordering)."""
 
     def __init__(self, n_qubits: int) -> None:
+        n_qubits = require_integer(n_qubits, "n_qubits")
         if not 1 <= n_qubits <= 16:
             msg = "n_qubits must be between 1 and 16"
             raise ValueError(msg)
@@ -86,6 +89,7 @@ class QuantumCircuit:
         return self._state
 
     def _validate_target(self, qubit: int) -> int:
+        qubit = require_integer(qubit, "qubit")
         if not 0 <= qubit < self.n_qubits:
             msg = f"qubit index out of range: {qubit}"
             raise ValueError(msg)
@@ -105,6 +109,8 @@ class QuantumCircuit:
 
     def gate(self, name: str, qubit: int, theta: float | None = None) -> QuantumCircuit:
         """Apply a named single-qubit gate (optionally parameterized)."""
+        if theta is not None:
+            theta = finite_number(theta, "theta")
         self._apply_single(_single_qubit_matrix(name, theta), self._validate_target(qubit))
         return self
 

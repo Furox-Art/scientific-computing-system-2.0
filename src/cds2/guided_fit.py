@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import platform
 import textwrap
 from collections.abc import Callable, Iterable, Sequence
@@ -24,6 +25,7 @@ from numpy.typing import NDArray
 from scipy import optimize as spo
 from scipy import stats as sps
 
+from ._validation import require_integer
 from .optimize import FitResult, curve_fit
 
 ModelName = Literal["linear", "quadratic", "exponential", "power", "logistic"]
@@ -336,6 +338,8 @@ def recommend_model(
 ) -> ModelRecommendation:
     if not datasets:
         raise ValueError("at least one dataset is required")
+    seed = require_integer(seed, "seed")
+    max_pilot_points = require_integer(max_pilot_points, "max_pilot_points")
     if max_pilot_points < 4:
         raise ValueError("max_pilot_points must be at least 4")
     prepared = tuple(
@@ -541,7 +545,11 @@ def _confidence_interval(fit: FitResult) -> FloatArray:
     if fit.dof is None or fit.dof <= 0:
         return np.full((fit.params.size, 2), np.nan, dtype=np.float64)
     critical = float(sps.t.ppf(0.975, fit.dof))
-    return np.column_stack((fit.params - critical * std, fit.params + critical * std))
+    interval = np.column_stack((fit.params - critical * std, fit.params + critical * std))
+    # Perfect fits can carry infinite parameter std (zero residuals); report
+    # those bounds as NaN (unavailable) instead of emitting +/-inf downstream.
+    interval[~np.isfinite(interval)] = np.nan
+    return interval
 
 
 def _prediction_rmse(model: ModelName, dataset: FitDataset, params: FloatArray) -> float:
@@ -681,6 +689,7 @@ def run_guided_fit(
 ) -> GuidedFitResult:
     if not datasets:
         raise ValueError("at least one dataset is required")
+    seed = require_integer(seed, "seed")
     if model not in MODEL_NAMES:
         raise ValueError(f"unsupported model: {model!r}")
     if missing_policy not in {"drop", "interpolate"}:
@@ -875,6 +884,26 @@ def plot_result(
     return paths
 
 
+def _json_safe(value: object) -> object:
+    """Replace non-finite floats with None so manifests are strict JSON."""
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, (float, np.floating)) and not math.isfinite(float(value)):
+        return None
+    return value
+
+
+def _unique_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result: dict[str, object] = {}
+    for key, item in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        result[key] = item
+    return result
+
+
 def manifest_dict(
     result: GuidedFitResult,
     datasets: tuple[FitDataset, ...],
@@ -898,7 +927,7 @@ def manifest_dict(
                 )
                 source_dataset = replace(source_dataset, name=dataset.name)
                 rerun_hashes[key] = _hash_dataset(source_dataset)
-    return {
+    manifest: dict[str, object] = {
         "result": {
             "model": result.model,
             "trust": result.trust,
@@ -946,6 +975,7 @@ def manifest_dict(
             for key, dataset in zip(keys, datasets, strict=True)
         ],
     }
+    return cast(dict[str, object], _json_safe(manifest))
 
 
 def save_manifest(
@@ -968,6 +998,7 @@ def save_manifest(
                 sigma_column=sigma_column,
             ),
             indent=2,
+            allow_nan=False,
         ),
         encoding="utf-8",
     )
@@ -1038,9 +1069,25 @@ def rerun_manifest(
         roots = (run_dir, Path.cwd())
     else:
         roots = (run_dir, *(Path(root).resolve() for root in trusted_roots))
-    payload = json.loads(manifest_file.read_text(encoding="utf-8"))
-    cfg = payload["result"]
-    input_items = cast(list[dict[str, object]], payload["inputs"])
+    try:
+        payload = json.loads(
+            manifest_file.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs
+        )
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid manifest JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("manifest must be a JSON object")
+    cfg = payload.get("result")
+    input_items = payload.get("inputs")
+    if not isinstance(cfg, dict) or not isinstance(input_items, list):
+        raise ValueError("manifest does not contain reusable result/input metadata")
+    missing_cfg = [
+        key for key in ("model", "missing_policy", "outlier_policy", "seed") if key not in cfg
+    ]
+    if missing_cfg:
+        raise ValueError(f"manifest result is missing keys: {missing_cfg}")
+    input_items = cast(list[dict[str, object]], input_items)
+    cfg = cast(dict[str, object], cfg)
     datasets: list[FitDataset] = []
     for input_item in input_items:
         source_path = cast(str | None, input_item.get("source_path"))
@@ -1057,10 +1104,10 @@ def rerun_manifest(
 
     rerun = run_guided_fit(
         tuple(datasets),
-        cfg["model"],
-        missing_policy=cfg["missing_policy"],
-        outlier_policy=cfg["outlier_policy"],
-        seed=int(cfg["seed"]),
+        cast(ModelName, cfg["model"]),
+        missing_policy=cast(MissingPolicy, cfg["missing_policy"]),
+        outlier_policy=cast(OutlierPolicy, cfg["outlier_policy"]),
+        seed=require_integer(cfg["seed"], "seed"),
     )
 
     details: list[str] = []

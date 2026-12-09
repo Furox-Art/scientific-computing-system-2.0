@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from .._validation import require_integer
 from ._base import BaseEstimator
 
 __all__ = ["LinearRegressionGD", "RidgeSGD"]
@@ -14,6 +15,7 @@ __all__ = ["LinearRegressionGD", "RidgeSGD"]
 def _validate_gd_hyperparameters(learning_rate: float, max_iter: int, tol: float) -> None:
     if not np.isfinite(learning_rate) or learning_rate <= 0.0:
         raise ValueError("learning_rate must be a positive finite number")
+    max_iter = require_integer(max_iter, "max_iter")
     if max_iter < 1:
         raise ValueError("max_iter must be at least 1")
     if not np.isfinite(tol) or tol < 0.0:
@@ -77,6 +79,8 @@ class LinearRegressionGD(BaseEstimator):
         truth = np.asarray(y, dtype=float)
         if truth.ndim != 1 or truth.shape != y_pred.shape:
             raise ValueError("y must be 1-D and match the number of predictions")
+        if not bool(np.all(np.isfinite(truth))):
+            raise ValueError("y must contain only finite values")
         ss_res = float(np.sum((truth - y_pred) ** 2))
         ss_tot = float(np.sum((truth - np.mean(truth)) ** 2))
         return 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
@@ -139,6 +143,8 @@ class RidgeSGD(BaseEstimator):
         truth = np.asarray(y, dtype=float)
         if truth.ndim != 1 or truth.shape != y_pred.shape:
             raise ValueError("y must be 1-D and match the number of predictions")
+        if not bool(np.all(np.isfinite(truth))):
+            raise ValueError("y must contain only finite values")
         ss_res = float(np.sum((truth - y_pred) ** 2))
         ss_tot = float(np.sum((truth - np.mean(truth)) ** 2))
         return 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0

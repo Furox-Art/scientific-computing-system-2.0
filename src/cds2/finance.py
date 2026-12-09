@@ -9,6 +9,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import stats as sp_stats
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "BSResult",
     "DrawdownResult",
@@ -78,6 +80,7 @@ def max_drawdown(prices: ArrayLike) -> DrawdownResult:
 
 
 def _validate_periods(periods_per_year: int) -> None:
+    periods_per_year = require_integer(periods_per_year, "periods_per_year")
     if periods_per_year < 1:
         msg = "periods_per_year must be at least 1"
         raise ValueError(msg)
@@ -86,7 +89,9 @@ def _validate_periods(periods_per_year: int) -> None:
 def annualized_volatility(returns: ArrayLike, periods_per_year: int = 252) -> float:
     """Sample volatility scaled by ``sqrt(periods_per_year)``."""
     _validate_periods(periods_per_year)
-    values = np.asarray(returns, dtype=np.float64)
+    values = finite_array(returns, "returns")
+    if values.size < 2:
+        raise ValueError("annualized volatility requires at least two returns")
     return float(np.std(values, ddof=1) * np.sqrt(periods_per_year))
 
 
@@ -97,7 +102,10 @@ def sharpe_ratio(
 ) -> float:
     """Annualized mean excess return over per-period sample volatility."""
     _validate_periods(periods_per_year)
-    values = np.asarray(returns, dtype=np.float64)
+    risk_free_annual = finite_number(risk_free_annual, "risk_free_annual")
+    values = finite_array(returns, "returns")
+    if values.size < 2:
+        raise ValueError("sharpe ratio requires at least two returns")
     excess = values - risk_free_annual / periods_per_year
     return float(np.mean(excess) / np.std(values, ddof=1) * np.sqrt(periods_per_year))
 
@@ -115,7 +123,9 @@ def sortino_ratio(
     and the ratio is infinite.
     """
     _validate_periods(periods_per_year)
-    values = np.asarray(returns, dtype=np.float64)
+    risk_free_annual = finite_number(risk_free_annual, "risk_free_annual")
+    target = finite_number(target, "target")
+    values = finite_array(returns, "returns")
     deviations = np.minimum(values - target, 0.0)
     downside = float(np.sqrt(np.mean(deviations**2)))
     if downside == 0.0:
@@ -147,6 +157,11 @@ def black_scholes(
     Vega is quoted per unit change in volatility (not per percent).
     A zero maturity collapses to intrinsic value with step-function delta.
     """
+    spot = finite_number(spot, "spot")
+    strike = finite_number(strike, "strike")
+    rate = finite_number(rate, "rate")
+    volatility = finite_number(volatility, "volatility")
+    maturity = finite_number(maturity, "maturity")
     if spot <= 0 or strike <= 0:
         msg = "spot and strike must be positive"
         raise ValueError(msg)
@@ -191,10 +206,11 @@ def black_scholes(
 
 def historical_var(returns: ArrayLike, confidence: float = 0.95) -> float:
     """Historical Value-at-Risk as the positive loss at the given confidence level."""
+    confidence = finite_number(confidence, "confidence")
     if not 0.0 < confidence < 1.0:
         msg = "confidence must lie strictly between 0 and 1"
         raise ValueError(msg)
-    values = np.asarray(returns, dtype=np.float64)
+    values = finite_array(returns, "returns")
     return float(-np.quantile(values, 1.0 - confidence))
 
 
@@ -212,6 +228,12 @@ def monte_carlo_var(
     Terminal prices follow ``V0 * exp((mu - sigma^2/2) h + sigma sqrt(h) Z)``;
     the reported number is the loss percentile of that distribution.
     """
+    current_value = finite_number(current_value, "current_value")
+    mean_return = finite_number(mean_return, "mean_return")
+    sigma = finite_number(sigma, "sigma")
+    confidence = finite_number(confidence, "confidence")
+    horizon_days = require_integer(horizon_days, "horizon_days")
+    simulations = require_integer(simulations, "simulations")
     if current_value <= 0:
         msg = "current_value must be positive"
         raise ValueError(msg)

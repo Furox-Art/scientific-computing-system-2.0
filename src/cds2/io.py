@@ -77,6 +77,8 @@ def write_parquet(df: pd.DataFrame, path: str, index: bool = False, **kwargs: An
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
     """Column-level summary: dtypes, nulls, uniques and numeric moments."""
+    if df.columns.duplicated().any():
+        raise ValueError("duplicate column names are not supported")
     non_null = df.notna().sum()
     nulls = len(df) - non_null
     unique_counts = df.nunique(dropna=True)

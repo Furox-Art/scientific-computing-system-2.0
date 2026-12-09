@@ -22,6 +22,15 @@ from typing import Any
 import pandas as pd
 
 
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
 def _user_history_dir_for(os_name: str, plat: str, environ: Mapping[str, str], home: Path) -> Path:
     """Pure user-data-directory selection (no environment access).
 
@@ -95,9 +104,10 @@ def _git_commit() -> str:
             capture_output=True,
             text=True,
             check=True,
+            timeout=30,
         )
         return out.stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
         # OSError covers FileNotFoundError (no git), PermissionError (sandboxed
         # spawn denial, e.g. WinError 5) and any other spawn/pipe failure:
         # recording history must never crash because the commit is unreadable.
@@ -217,25 +227,37 @@ class BenchHistory:
                     if not line:
                         continue
                     try:
-                        record = json.loads(line)
+                        record = json.loads(line, object_pairs_hook=_unique_pairs)
                     except json.JSONDecodeError:
                         continue
+                    if not isinstance(record, dict):
+                        raise ValueError(f"invalid history record in {path}")
                     ts = record.get("timestamp", "")
+                    if not isinstance(ts, str):
+                        raise ValueError(f"invalid history timestamp in {path}")
                     if start and ts < start:
                         continue
-                    if end and ts > end:
-                        continue
+                    if end:
+                        if len(end) == 10:
+                            if ts[:10] > end:
+                                continue
+                        elif ts > end:
+                            continue
                     env = record.get("env", {})
-                    for entry in record.get("entries", []):
-                        rows.append(
-                            {
-                                "timestamp": ts,
-                                "commit": record.get("commit", ""),
-                                "env": env,
-                                "cpu": env.get("cpu", ""),
-                                **entry,
-                            }
-                        )
+                    if not isinstance(env, dict):
+                        raise ValueError(f"invalid history env in {path}")
+                    entries = record.get("entries", [])
+                    if not isinstance(entries, list):
+                        raise ValueError(f"invalid history entries in {path}")
+                    for entry in entries:
+                        if not isinstance(entry, dict):
+                            raise ValueError(f"invalid history entry in {path}")
+                        row = dict(entry)
+                        row["timestamp"] = ts
+                        row["commit"] = record.get("commit", "")
+                        row["env"] = env
+                        row["cpu"] = env.get("cpu", "")
+                        rows.append(row)
         if not rows:
             empty: pd.DataFrame = pd.DataFrame(
                 columns=[

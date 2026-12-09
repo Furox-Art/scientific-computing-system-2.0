@@ -19,6 +19,7 @@ from scipy.sparse.linalg import (
 )
 
 from ._determinism import canonicalize_signs, start_vector
+from ._validation import integer_at_least
 
 __all__ = [
     "IterativeSolveResult",
@@ -129,6 +130,9 @@ def solve_bicgstab(
 def largest_eigenpairs(A: object, k: int = 6, seed: int | None = None) -> EigenpairsResult:
     """Algebraically largest eigenpairs of a symmetric matrix (Lanczos)."""
     matrix = _as_matrix(A)
+    k = integer_at_least(k, "k", 1)
+    if k >= matrix.shape[0]:
+        raise ValueError(f"k must be less than the matrix size {matrix.shape[0]}")
     values, vectors = eigsh(matrix, k=k, which="LA", v0=start_vector(matrix.shape[0], seed))
     order = np.argsort(values)[::-1]
     return EigenpairsResult(
@@ -140,6 +144,9 @@ def largest_eigenpairs(A: object, k: int = 6, seed: int | None = None) -> Eigenp
 def smallest_eigenpairs(A: object, k: int = 6, seed: int | None = None) -> EigenpairsResult:
     """Smallest algebraic eigenpairs of a symmetric matrix/operator."""
     matrix = _as_matrix(A)
+    k = integer_at_least(k, "k", 1)
+    if k >= matrix.shape[0]:
+        raise ValueError(f"k must be less than the matrix size {matrix.shape[0]}")
     values, vectors = eigsh(matrix, k=k, which="SA", v0=start_vector(matrix.shape[0], seed))
     order = np.argsort(values)
     return EigenpairsResult(
@@ -150,7 +157,11 @@ def smallest_eigenpairs(A: object, k: int = 6, seed: int | None = None) -> Eigen
 
 def truncated_svd(A: object, k: int = 6, seed: int | None = None) -> TruncatedSVDResult:
     """Rank-``k`` truncated singular value decomposition."""
-    u, s, vt = svds(sparse.csr_matrix(A), k=k, solver="arpack", rng=seed)
+    k = integer_at_least(k, "k", 1)
+    matrix = sparse.csr_matrix(A)
+    if k >= min(matrix.shape):
+        raise ValueError(f"k must be less than the smallest matrix dimension {min(matrix.shape)}")
+    u, s, vt = svds(matrix, k=k, solver="arpack", rng=seed)
     order = np.argsort(s)[::-1]
     return TruncatedSVDResult(
         u=np.asarray(u[:, order]), s=np.asarray(s[order]), vt=np.asarray(vt[order, :])
@@ -159,6 +170,7 @@ def truncated_svd(A: object, k: int = 6, seed: int | None = None) -> TruncatedSV
 
 def sparse_eye(n: int) -> sparse.csr_matrix:
     """Identity matrix in CSR form."""
+    n = integer_at_least(n, "n", 1)
     return sparse.eye(n, format="csr")
 
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+from ._validation import finite_number
+
 __all__ = [
     "CONSTANTS",
     "speed_of_light",
@@ -90,6 +92,8 @@ def standard_gravity() -> float:
 
 def kinetic_energy(mass: float, velocity: float) -> float:
     """Classical kinetic energy, J."""
+    mass = finite_number(mass, "mass")
+    velocity = finite_number(velocity, "velocity")
     if mass < 0:
         msg = "mass cannot be negative"
         raise ValueError(msg)
@@ -98,6 +102,9 @@ def kinetic_energy(mass: float, velocity: float) -> float:
 
 def gravitational_force(mass_a: float, mass_b: float, distance: float) -> float:
     """Newtonian gravitational attraction between two point masses, N."""
+    mass_a = finite_number(mass_a, "mass_a")
+    mass_b = finite_number(mass_b, "mass_b")
+    distance = finite_number(distance, "distance")
     if distance <= 0:
         msg = "distance must be positive"
         raise ValueError(msg)
@@ -106,6 +113,9 @@ def gravitational_force(mass_a: float, mass_b: float, distance: float) -> float:
 
 def coulomb_force(charge_a: float, charge_b: float, distance: float) -> float:
     """Electrostatic force between two point charges, N (signed)."""
+    charge_a = finite_number(charge_a, "charge_a")
+    charge_b = finite_number(charge_b, "charge_b")
+    distance = finite_number(distance, "distance")
     if distance <= 0:
         msg = "distance must be positive"
         raise ValueError(msg)
@@ -114,6 +124,7 @@ def coulomb_force(charge_a: float, charge_b: float, distance: float) -> float:
 
 def photon_energy(wavelength_m: float) -> float:
     """Energy of a photon from its vacuum wavelength, J."""
+    wavelength_m = finite_number(wavelength_m, "wavelength_m")
     if wavelength_m <= 0:
         msg = "wavelength must be positive"
         raise ValueError(msg)
@@ -122,14 +133,19 @@ def photon_energy(wavelength_m: float) -> float:
 
 def de_broglie_wavelength(mass: float, velocity: float) -> float:
     """Matter wavelength of a moving particle, m."""
+    mass = finite_number(mass, "mass")
+    velocity = finite_number(velocity, "velocity")
     if mass <= 0:
         msg = "mass must be positive"
         raise ValueError(msg)
+    if velocity == 0.0:
+        raise ValueError("velocity must be non-zero")
     return CONSTANTS["h"] / (mass * abs(velocity))
 
 
 def lorentz_factor(velocity: float) -> float:
     """Special-relativistic gamma for a speed in m/s."""
+    velocity = finite_number(velocity, "velocity")
     ratio = abs(velocity) / CONSTANTS["c"]
     if ratio >= 1.0:
         msg = "speed must be below the speed of light"
@@ -139,6 +155,9 @@ def lorentz_factor(velocity: float) -> float:
 
 def ideal_gas_pressure(moles: float, temperature_k: float, volume_m3: float) -> float:
     """Ideal gas law pressure, Pa (``moles`` in mol, converted via Avogadro)."""
+    moles = finite_number(moles, "moles")
+    temperature_k = finite_number(temperature_k, "temperature_k")
+    volume_m3 = finite_number(volume_m3, "volume_m3")
     if volume_m3 <= 0:
         msg = "volume must be positive"
         raise ValueError(msg)
@@ -151,6 +170,8 @@ def ideal_gas_pressure(moles: float, temperature_k: float, volume_m3: float) -> 
 
 def escape_velocity(mass_kg: float, radius_m: float) -> float:
     """Escape velocity from a spherical body, m/s."""
+    mass_kg = finite_number(mass_kg, "mass_kg")
+    radius_m = finite_number(radius_m, "radius_m")
     if mass_kg <= 0 or radius_m <= 0:
         msg = "mass and radius must be positive"
         raise ValueError(msg)
@@ -241,6 +262,7 @@ def convert_units(value: float, from_unit: str, to_unit: str) -> float:
     Covers length, mass, time, energy, pressure and angle via ``UNIT_FACTORS``
     plus temperatures in C/F/K. Mixing dimensions raises ``ValueError``.
     """
+    value = finite_number(value, "value")
     source = from_unit.strip()
     target = to_unit.strip()
     source_is_temp = source in TEMPERATURE_UNITS
@@ -257,7 +279,10 @@ def convert_units(value: float, from_unit: str, to_unit: str) -> float:
         )
         raise ValueError(msg)
     if source_is_temp:
-        return _from_kelvin(_to_kelvin(value, source), target)
+        kelvin = _to_kelvin(value, source)
+        if kelvin < 0:
+            raise ValueError("temperature below absolute zero")
+        return _from_kelvin(kelvin, target)
     if UNIT_DIMENSIONS[source] != UNIT_DIMENSIONS[target]:
         msg = (
             f"cannot convert {UNIT_DIMENSIONS[source]} ({source!r}) to "

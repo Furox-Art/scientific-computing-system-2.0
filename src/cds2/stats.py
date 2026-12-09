@@ -9,6 +9,12 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import stats as sps
 
+from ._validation import finite_array
+
+# Above this magnitude, raw moments overflow even though the statistics
+# themselves are representable; describe() switches to scaled moments.
+_SCALE_THRESHOLD = 1e150
+
 __all__ = [
     "TestResult",
     "CorrelationResult",
@@ -81,6 +87,9 @@ class DescribeResult:
 
 
 def _as_1d(x: object, *, min_size: int = 1) -> np.ndarray:
+    raw = np.asarray(x)
+    if raw.dtype.kind not in "iuf":
+        raise TypeError(f"expected a numeric sequence, got dtype {raw.dtype}")
     arr = np.asarray(x, dtype=float)
     if arr.ndim != 1 or arr.size < min_size:
         raise ValueError(
@@ -136,18 +145,22 @@ def describe(data: object) -> DescribeResult:
     """Full descriptive summary (moments + quantiles) of a sample."""
     values = _as_1d(data)
     n = values.size
-    mean = float(values.mean())
-    centered = values - mean
+    scale = float(np.max(np.abs(values)))
+    scaled = scale > _SCALE_THRESHOLD
+    work = values / scale if scaled else values
+    center = float(work.mean())
+    centered = work - center
     m2 = float(np.mean(centered * centered))
     m3 = float(np.mean(centered**3))
     m4 = float(np.mean(centered**4))
-    std = math.sqrt(m2 * n / (n - 1)) if n > 1 else 0.0
+    std_work = math.sqrt(m2 * n / (n - 1)) if n > 1 else 0.0
+    std = scale * std_work if scaled else std_work
     skewness = m3 / m2**1.5 if m2 > 0.0 else 0.0
     kurtosis = m4 / (m2 * m2) - 3.0 if m2 > 0.0 else -3.0
     q25, median, q75 = np.percentile(values, [25, 50, 75])
     return DescribeResult(
         n=int(n),
-        mean=mean,
+        mean=float(scale * center if scaled else center),
         std=std,
         minimum=float(values.min()),
         q25=float(q25),
@@ -183,6 +196,11 @@ def independent_t_test(a: object, b: object, equal_var: bool = True) -> TestResu
 def paired_t_test(a: object, b: object) -> TestResult:
     """Paired-samples t-test on two related samples."""
     x, y = _paired_arrays(a, b)
+    differences = x - y
+    if np.ptp(differences) == 0.0:
+        if float(np.mean(differences)) == 0.0:
+            raise ValueError("paired t-test is undefined for identical samples")
+        return TestResult(float(np.copysign(np.inf, np.mean(differences))), 0.0)
     res = sps.ttest_rel(x, y)
     return TestResult(float(res.statistic), float(res.pvalue))
 
@@ -204,7 +222,10 @@ def kruskal_wallis(*groups: object) -> TestResult:
     if len(groups) < 2:
         msg = "kruskal_wallis needs at least two groups"
         raise ValueError(msg)
-    res = sps.kruskal(*[_as_1d(g) for g in groups])
+    prepared = [_as_1d(g) for g in groups]
+    if all(np.ptp(g) == 0.0 for g in prepared):
+        raise ValueError("kruskal-wallis is undefined when every group is constant")
+    res = sps.kruskal(*prepared)
     return TestResult(float(res.statistic), float(res.pvalue))
 
 
@@ -286,7 +307,9 @@ def eta_squared_from_f(f_statistic: float, df1: int, df2: int) -> float:
         raise ValueError("f_statistic must be non-negative and finite")
     if df1 <= 0 or df2 <= 0:
         raise ValueError("df1 and df2 must be positive")
-    return float((f_statistic * df1) / (f_statistic * df1 + df2))
+    if f_statistic == 0.0:
+        return 0.0
+    return float(df1 / (df1 + df2 / f_statistic))
 
 
 def cramers_v(table: object) -> float:
@@ -532,16 +555,25 @@ class StreamingStats:
         self.count_value: int = 0
         self._mean: float = 0.0
         self._m2: float = 0.0
+        self._scale: float = 1.0
 
     def push(self, chunk: object) -> StreamingStats:
-        batch = np.asarray(chunk, dtype=float).ravel()
+        try:
+            batch = finite_array(chunk, "chunk").ravel()
+        except ValueError as exc:
+            raise ValueError("chunk must contain only finite values") from exc
         if batch.size == 0:
             return self
-        if not bool(np.all(np.isfinite(batch))):
-            raise ValueError("chunk must contain only finite values")
+        needed = float(np.max(np.abs(batch)))
+        if needed > self._scale:
+            factor = self._scale / needed
+            self._mean *= factor
+            self._m2 *= factor * factor
+            self._scale = needed
+        scaled = batch / self._scale
         batch_count = batch.size
-        batch_mean = float(batch.mean())
-        batch_sum_sq = float(((batch - batch_mean) ** 2).sum())
+        batch_mean = float(scaled.mean())
+        batch_sum_sq = float(((scaled - batch_mean) ** 2).sum())
         delta = batch_mean - self._mean
         total = self.count_value + batch_count
         self._mean += delta * batch_count / total
@@ -550,22 +582,31 @@ class StreamingStats:
         return self
 
     def merge(self, other: StreamingStats) -> StreamingStats:
+        if not isinstance(other, StreamingStats):
+            raise TypeError("can only merge another StreamingStats")
         merged = StreamingStats()
         merged.count_value = self.count_value
         merged._mean = self._mean
         merged._m2 = self._m2
+        merged._scale = self._scale
 
-        delta = other._mean - merged._mean
         total = merged.count_value + other.count_value
         if total == 0:
             return merged
         if merged.count_value == 0:
             merged._mean = other._mean
             merged._m2 = other._m2
+            merged._scale = other._scale
             merged.count_value = other.count_value
             return merged
+        factor = other._scale / merged._scale
+        other_mean_scaled = other._mean * factor
+        other_m2_scaled = other._m2 * factor * factor
+        delta = other_mean_scaled - merged._mean
         merged._mean += delta * other.count_value / total
-        merged._m2 += other._m2 + delta * delta * merged.count_value * other.count_value / total
+        merged._m2 += (
+            other_m2_scaled + delta * delta * merged.count_value * other.count_value / total
+        )
         merged.count_value = total
         return merged
 
@@ -573,13 +614,13 @@ class StreamingStats:
     def mean(self) -> float:
         if self.count_value == 0:
             raise ValueError("no observations pushed yet")
-        return self._mean
+        return self._scale * self._mean
 
     @property
     def variance(self) -> float:
         if self.count_value < 2:
             raise ValueError("variance needs at least two observations")
-        return self._m2 / (self.count_value - 1)
+        return self._scale * self._scale * (self._m2 / (self.count_value - 1))
 
     @property
     def standard_deviation(self) -> float:

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "BanditResult",
     "Bandit",
@@ -37,7 +39,7 @@ class Bandit:
     """Bernoulli multi-armed bandit with hidden success probabilities."""
 
     def __init__(self, probabilities: Sequence[float], seed: int | None = None) -> None:
-        arms = np.asarray(probabilities, dtype=float)
+        arms = finite_array(probabilities, "probabilities")
         if arms.ndim != 1 or arms.size < 2 or np.any(arms < 0) or np.any(arms > 1):
             msg = "probabilities must be a 1-D sequence of values in [0, 1]"
             raise ValueError(msg)
@@ -132,6 +134,8 @@ class GridWorld:
     actions = {0: (-1, 0), 1: (1, 0), 2: (0, -1), 3: (0, 1)}
 
     def __init__(self, rows: int = 4, columns: int = 4) -> None:
+        rows = require_integer(rows, "rows")
+        columns = require_integer(columns, "columns")
         if rows < 2 or columns < 2:
             msg = "grid needs at least 2x2 cells"
             raise ValueError(msg)
@@ -148,6 +152,10 @@ class GridWorld:
 
     def step(self, state: int, action: int) -> tuple[int, float, bool]:
         """Apply ``action``; returns ``(next_state, reward, done)``."""
+        state = require_integer(state, "state")
+        if not 0 <= state < self.n_states:
+            raise ValueError(f"state out of range: {state}")
+        action = require_integer(action, "action")
         if action not in self.actions:
             msg = f"unknown action: {action}"
             raise ValueError(msg)
@@ -168,6 +176,9 @@ class QTable:
     """Tabular action-value store with optimistic initialization."""
 
     def __init__(self, n_states: int, n_actions: int, init_value: float = 0.0) -> None:
+        n_states = require_integer(n_states, "n_states")
+        n_actions = require_integer(n_actions, "n_actions")
+        init_value = finite_number(init_value, "init_value")
         if n_states < 1 or n_actions < 1:
             msg = "need at least one state and action"
             raise ValueError(msg)
@@ -175,6 +186,9 @@ class QTable:
 
     def act_greedy(self, state: int, rng: np.random.Generator) -> int:
         """Random tie-broken greedy action for ``state``."""
+        state = require_integer(state, "state")
+        if not 0 <= state < self.values.shape[0]:
+            raise ValueError(f"state out of range: {state}")
         row = self.values[state]
         winners = np.flatnonzero(row == row.max())
         return int(rng.choice(winners))
@@ -200,6 +214,10 @@ def q_learn(
     if episodes < 1 or not 0.0 < alpha <= 1.0 or not 0.0 <= gamma <= 1.0:
         msg = "episodes >= 1 and valid alpha/gamma required"
         raise ValueError(msg)
+    if max_steps is not None:
+        max_steps = require_integer(max_steps, "max_steps")
+        if max_steps < 1:
+            raise ValueError("max_steps must be at least 1")
     if not 0.0 <= epsilon <= 1.0:
         msg = "epsilon must lie in [0, 1]"
         raise ValueError(msg)

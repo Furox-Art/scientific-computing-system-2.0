@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import NDArray
 
+from .._validation import finite_number, integer_at_least, require_integer
 from .attention import multi_head_attention
 
 __all__ = ["TinyGPT"]
@@ -44,6 +45,11 @@ class TinyGPT:
         context_length: int = 64,
         seed: int | None = None,
     ) -> None:
+        vocab_size = integer_at_least(vocab_size, "vocab_size", 1)
+        embedding_dim = integer_at_least(embedding_dim, "embedding_dim", 1)
+        heads = integer_at_least(heads, "heads", 1)
+        layers = integer_at_least(layers, "layers", 0)
+        context_length = integer_at_least(context_length, "context_length", 1)
         if embedding_dim % heads != 0:
             msg = "embedding_dim must be divisible by heads"
             raise ValueError(msg)
@@ -77,6 +83,8 @@ class TinyGPT:
         if not token_ids:
             msg = "at least one token is required"
             raise ValueError(msg)
+        for token in token_ids:
+            require_integer(token, "token id")
         if any(not 0 <= token < self.vocab_size for token in token_ids):
             msg = "token id outside the vocabulary"
             raise ValueError(msg)
@@ -106,6 +114,7 @@ class TinyGPT:
         seed: int | None = None,
     ) -> list[int]:
         """Autoregressively extend ``prompt_tokens`` by sampling the logits."""
+        temperature = finite_number(temperature, "temperature")
         if temperature <= 0:
             msg = "temperature must be positive"
             raise ValueError(msg)

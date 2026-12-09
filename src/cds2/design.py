@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import require_integer
+
 __all__ = [
     "DesignResult",
     "full_factorial",
@@ -31,7 +33,7 @@ class DesignResult:
 
 
 def _validate_levels(levels: Sequence[int]) -> list[int]:
-    cleaned = [int(level) for level in levels]
+    cleaned = [require_integer(level, "level") for level in levels]
     if not cleaned or any(level < 2 for level in cleaned):
         msg = "every factor needs at least two levels"
         raise ValueError(msg)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -19,10 +20,13 @@ FUNCS: dict[str, Callable[[float], float]] = {
 
 def _parse_numbers(raw: str) -> list[float]:
     try:
-        return [float(part) for part in raw.replace(";", ",").split(",") if part.strip()]
+        values = [float(part) for part in raw.replace(";", ",").split(",") if part.strip()]
     except ValueError as exc:
         msg = f"could not parse numbers from {raw!r}"
         raise SystemExit(msg) from exc
+    if any(not math.isfinite(value) for value in values):
+        raise SystemExit(f"could not parse finite numbers from {raw!r}")
+    return values
 
 
 def cmd_info(_args: argparse.Namespace) -> int:
@@ -74,10 +78,17 @@ def cmd_integrate(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 1
+    if not math.isfinite(args.a) or not math.isfinite(args.b):
+        print("error: --a and --b must be finite", file=sys.stderr)
+        return 1
     if args.a >= args.b:
         print("error: --a must be less than --b", file=sys.stderr)
         return 1
-    result = quad(func, args.a, args.b)
+    try:
+        result = quad(func, args.a, args.b)
+    except (ValueError, OverflowError, RuntimeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     print(f"value     {result.value:.10f}")
     print(f"error     {result.error:.3e}")
     return 0
@@ -145,11 +156,16 @@ def cmd_entropy(args: argparse.Namespace) -> int:
     if total <= 0:
         print("error: probabilities must sum to a positive value", file=sys.stderr)
         return 1
-    if args.base <= 0 or abs(args.base - 1.0) < 1e-15:
+    if not math.isfinite(args.base) or args.base <= 0 or abs(args.base - 1.0) < 1e-15:
         print("error: --base must be positive and not equal to 1", file=sys.stderr)
         return 1
     normalized = [value / total for value in probabilities]
-    print(f"entropy   {entropy(normalized, base=args.base):.6f}")
+    try:
+        entropy_value = entropy(normalized, base=args.base)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"entropy   {entropy_value:.6f}")
     return 0
 
 
@@ -340,7 +356,7 @@ def cmd_guided_fit_rerun(args: argparse.Namespace) -> int:
 
     try:
         result = rerun_manifest(args.manifest, allow_outside_run_dir=args.allow_outside_run_dir)
-    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"model     {result.model}")

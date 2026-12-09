@@ -20,6 +20,7 @@
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -358,6 +359,19 @@ check("existing gates are retained", () => {
   assert.match(workflow, /tarball contents match the files allowlist/);
   assert.match(workflow, /version lockstep ok/);
   assert.match(workflow, /Check whether this version already exists on npm/);
+});
+
+check("launcher inherits the caller cwd and handles spawn errors", () => {
+  const launcherSource = readFileSync(join(repoRoot, "index.js"), "utf8");
+  assert.doesNotMatch(launcherSource, /cwd\s*:/);
+  const script = `const { runSCS2 } = require(${JSON.stringify(join(repoRoot, "index.js"))}); runSCS2(["--version"]);`;
+  const result = spawnSync(process.execPath, ["-e", script], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: "" },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /could not launch Python/);
+  assert.doesNotMatch(result.stderr, /Unhandled 'error' event/);
 });
 
 let failed = 0;

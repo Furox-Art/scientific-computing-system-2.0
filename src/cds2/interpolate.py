@@ -7,6 +7,8 @@ from collections.abc import Sequence
 import numpy as np
 from scipy import interpolate as spi
 
+from ._validation import finite_array
+
 __all__ = [
     "linear_interp",
     "cubic_spline",
@@ -20,9 +22,13 @@ __all__ = [
 
 def linear_interp(x_new: object, x_known: Sequence[float], y_known: Sequence[float]) -> np.ndarray:
     """Piecewise-linear interpolation at ``x_new`` through known points."""
-    return np.asarray(
-        np.interp(np.asarray(x_new, dtype=float), np.asarray(x_known), np.asarray(y_known))
-    )
+    known_x = finite_array(x_known, "x_known").ravel()
+    known_y = finite_array(y_known, "y_known").ravel()
+    if known_x.size == 0 or known_y.shape != known_x.shape:
+        raise ValueError("x_known and y_known must have the same non-zero length")
+    if np.any(np.diff(known_x) < 0):
+        raise ValueError("x_known must be sorted in ascending order")
+    return np.asarray(np.interp(finite_array(x_new, "x_new"), known_x, known_y))
 
 
 def cubic_spline(x: Sequence[float], y: Sequence[float]) -> spi.CubicSpline:

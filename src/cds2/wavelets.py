@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "DWTResult",
     "DenoiseResult",
@@ -22,7 +24,7 @@ FloatArray = NDArray[np.float64]
 
 
 def _as_signal(values: Sequence[float] | FloatArray) -> FloatArray:
-    array = np.asarray(values, dtype=float)
+    array = finite_array(values, "signal")
     if array.ndim != 1 or array.size < 2:
         msg = "values must be a 1-D series of at least two points"
         raise ValueError(msg)
@@ -78,6 +80,7 @@ def dwt_levels(
     signal: Sequence[float] | FloatArray, levels: int, normalize: bool = True
 ) -> DWTResult:
     """Multi-level Haar decomposition applying ``haar_dwt`` to each approximation."""
+    levels = require_integer(levels, "levels")
     if levels < 1:
         msg = "levels must be at least 1"
         raise ValueError(msg)
@@ -121,6 +124,7 @@ def wavelet_denoise(
     normalize: bool = True,
 ) -> DenoiseResult:
     """Zero detail coefficients below ``threshold_factor`` standard deviations per level."""
+    threshold_factor = finite_number(threshold_factor, "threshold_factor")
     decomposition = dwt_levels(signal, levels, normalize=normalize)
     filtered: list[FloatArray] = []
     zeroed = 0

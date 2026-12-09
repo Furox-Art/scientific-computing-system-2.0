@@ -92,10 +92,13 @@ def _time_grid(
     if t1 <= t0:
         msg = f"t_span must satisfy t0 < t1 (got {t0} >= {t1})"
         raise ValueError(msg)
+    span = t1 - t0
+    if not np.isfinite(span):
+        raise ValueError("t_span span must be finite")
     if not np.isfinite(dt) or dt <= 0.0:
         msg = f"dt must be positive and finite (got {dt})"
         raise ValueError(msg)
-    n_steps = max(1, int(np.ceil((t1 - t0) / float(dt))))
+    n_steps = max(1, int(np.ceil(span / float(dt))))
     grid = np.linspace(t0, t1, n_steps + 1, dtype=np.float64)
     return grid, float(grid[1] - grid[0])
 
@@ -122,7 +125,7 @@ def _solve(
     if state0.ndim != 1 or state0.size == 0 or not np.all(np.isfinite(state0)):
         msg = "y0 must be a non-empty finite 1-D array"
         raise ValueError(msg)
-    if not isinstance(n_paths, (int, np.integer)) or n_paths < 1:
+    if isinstance(n_paths, bool) or not isinstance(n_paths, (int, np.integer)) or n_paths < 1:
         msg = f"n_paths must be an integer >= 1 (got {n_paths!r})"
         raise ValueError(msg)
 

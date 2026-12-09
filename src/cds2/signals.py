@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal as sps
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "Spectrum",
     "SpectrogramResult",
@@ -82,6 +84,10 @@ def irfft(x: object, n: int | None = None) -> np.ndarray:
 
 def fftfreq(n: int, dt: float = 1.0) -> np.ndarray:
     """FFT sample frequencies for a window of ``n`` samples with spacing ``dt``."""
+    n = require_integer(n, "n")
+    dt = finite_number(dt, "dt")
+    if dt <= 0:
+        raise ValueError("dt must be positive")
     return np.asarray(np.fft.fftfreq(n, d=dt))
 
 
@@ -136,11 +142,12 @@ def filter_signal(x: object, sos: object) -> np.ndarray:
 
 def moving_average(x: object, window: int) -> np.ndarray:
     """Centered moving average with edge-preserving 'same' convolution."""
+    window = require_integer(window, "window")
     if window < 1:
         msg = "window must be at least 1"
         raise ValueError(msg)
     kernel = np.ones(window) / window
-    return np.asarray(np.convolve(np.asarray(x, dtype=float), kernel, mode="same"))
+    return np.asarray(np.convolve(finite_array(x, "x"), kernel, mode="same"))
 
 
 def convolve_signals(a: object, b: object, mode: str = "same") -> np.ndarray:

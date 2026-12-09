@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._validation import finite_number
+
 __all__ = [
     "AlignmentResult",
     "gc_content",
@@ -141,27 +143,30 @@ class AlignmentResult:
     gap characters ``'-'`` always count as mismatches.
     """
 
-    score: int
+    score: float
     identity: float
     aligned_a: str
     aligned_b: str
 
 
 def global_align(
-    a: str, b: str, match_score: int = 1, mismatch_score: int = -1, gap_penalty: int = -1
+    a: str, b: str, match_score: float = 1, mismatch_score: float = -1, gap_penalty: float = -1
 ) -> AlignmentResult:
     """Needleman-Wunsch global alignment with full dynamic-programming traceback.
 
     Traceback ties prefer the diagonal (substitution) move; gaps are rendered
     as ``'-'`` and count as mismatches toward ``identity``.
     """
+    match_score = finite_number(match_score, "match_score")
+    mismatch_score = finite_number(mismatch_score, "mismatch_score")
+    gap_penalty = finite_number(gap_penalty, "gap_penalty")
     seq_a = _clean(a)
     seq_b = _clean(b)
     if not seq_a or not seq_b:
         msg = "sequences must be non-empty"
         raise ValueError(msg)
     rows, cols = len(seq_a), len(seq_b)
-    dp: list[list[int]] = [[0] * (cols + 1) for _ in range(rows + 1)]
+    dp: list[list[float]] = [[0.0] * (cols + 1) for _ in range(rows + 1)]
     for i in range(1, rows + 1):
         dp[i][0] = i * gap_penalty
     for j in range(1, cols + 1):

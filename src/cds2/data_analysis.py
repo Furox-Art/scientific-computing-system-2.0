@@ -76,13 +76,19 @@ class DataSet:
         if data is None:  # pragma: no cover
             self._df: pd.DataFrame = pd.DataFrame()  # pragma: no cover
         elif isinstance(data, pd.DataFrame):
+            if data.columns.duplicated().any():
+                raise ValueError("duplicate column names are not supported")
             self._df = data.copy()
         else:
             rows: list[Row] = data
             if not rows:
                 self._df = pd.DataFrame()
             else:
-                columns = list(rows[0].keys())
+                columns: list[str] = []
+                for row in rows:
+                    for key in row:
+                        if key not in columns:
+                            columns.append(key)
                 self._df = pd.DataFrame(rows, columns=columns if columns else None)
 
     @property
@@ -121,8 +127,8 @@ class DataSet:
 
     def filter(self, predicate: Callable[[Row], bool]) -> DataSet:
         """Filter rows by a predicate applied to each :class:`Row`."""
-        filtered: list[Row] = [row for row in self.to_list() if predicate(row)]
-        return DataSet(filtered)
+        mask = [predicate(row) for row in self.to_list()]
+        return DataSet(self._df[mask])
 
     def head(self, n: int = 5) -> DataSet:
         """Return the first ``n`` rows."""

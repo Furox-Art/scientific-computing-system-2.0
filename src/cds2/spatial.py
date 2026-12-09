@@ -10,6 +10,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import spatial
 
+from ._validation import finite_array, finite_number
+
 __all__ = [
     "MoranResult",
     "GearyResult",
@@ -52,7 +54,7 @@ class NearestNeighborIndex:
 
 
 def _as_points(points: Sequence[Sequence[float]] | FloatArray) -> FloatArray:
-    array = np.asarray(points, dtype=float)
+    array = finite_array(points, "points")
     if array.ndim != 2 or array.shape[1] != 2 or array.shape[0] < 3:
         msg = "points must be a non-empty (n, 2) array with at least three rows"
         raise ValueError(msg)
@@ -72,7 +74,7 @@ def build_weight_matrix(
     tree = spatial.cKDTree(pts)
     query = tree.query(pts, k=2)
     nearest = np.asarray(query[0], dtype=float)[:, 1]
-    limit = float(nearest.mean()) if cutoff is None else float(cutoff)
+    limit = float(nearest.mean()) if cutoff is None else finite_number(cutoff, "cutoff")
     if limit <= 0.0:
         msg = "cutoff must be positive"
         raise ValueError(msg)
@@ -91,8 +93,8 @@ def _validated_inputs(
     values: Sequence[float] | FloatArray,
     weight_matrix: FloatArray,
 ) -> tuple[FloatArray, FloatArray, int]:
-    observed = np.asarray(values, dtype=float).ravel()
-    weights = np.asarray(weight_matrix, dtype=float)
+    observed = finite_array(values, "values").ravel()
+    weights = finite_array(weight_matrix, "weight_matrix")
     n = int(weights.shape[0])
     if weights.ndim != 2 or weights.shape[1] != n or observed.size != n:
         msg = "values and weight matrix sizes differ"
@@ -149,7 +151,7 @@ def nearest_neighbor_index(
         spans = pts.max(axis=0) - pts.min(axis=0)
         study_area = float(spans[0] * spans[1])
     else:
-        study_area = float(area)
+        study_area = finite_number(area, "area")
     if study_area <= 0.0:
         msg = "area must be positive"
         raise ValueError(msg)

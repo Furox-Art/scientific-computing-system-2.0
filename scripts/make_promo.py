@@ -57,7 +57,7 @@ def repo_counts() -> tuple[int, int, int, int, int]:
     src = REPO / "src" / "cds2"
     # __main__ is an execution entry point, not part of the importable API surface.
     excluded = ("__init__.py", "_version.py", "__main__.py")
-    flat = [p for p in src.glob("*.py") if p.name not in excluded]
+    flat = [p for p in src.glob("*.py") if p.name not in excluded and not p.stem.startswith("_")]
     subpackages = [
         d.name for d in sorted(src.iterdir()) if d.is_dir() and (d / "__init__.py").is_file()
     ]

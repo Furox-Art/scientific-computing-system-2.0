@@ -9,6 +9,8 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number
+
 __all__ = [
     "ErrorPropagationResult",
     "derivative",
@@ -38,10 +40,10 @@ def propagate_error(
     For ``f: R^n -> R^m`` with input covariance ``cov`` (n x n), returns the
     output mean ``f(x)`` and covariance ``J cov J^T``.
     """
-    point = np.atleast_1d(np.asarray(x, dtype=float))
+    point = np.atleast_1d(finite_array(x, "x"))
     jacobian_matrix = jacobian(f, point, step=step)
-    input_cov = np.atleast_2d(np.asarray(cov, dtype=float))
-    if input_cov.shape[0] != point.size:
+    input_cov = np.atleast_2d(finite_array(cov, "cov"))
+    if input_cov.shape != (point.size, point.size):
         msg = "cov must be an n x n matrix matching x"
         raise ValueError(msg)
     output_mean = np.atleast_1d(np.asarray(f(point.copy()), dtype=float))
@@ -73,7 +75,11 @@ def derivative(
     Methods: ``central`` (default, second-order accurate), ``forward``,
     ``backward``.
     """
-    x_value = float(x)
+    x_value = finite_number(x, "x")
+    if step is not None:
+        step = finite_number(step, "step")
+        if step <= 0:
+            raise ValueError("step must be positive")
     h = step if step is not None else _adaptive_step(x_value)
     if method == "central":
         return float((f(x_value + h) - f(x_value - h)) / (2.0 * h))
@@ -90,7 +96,7 @@ def complex_step_gradient(f: Callable[..., object], x: object) -> np.ndarray:
 
     Requires ``f`` to propagate complex arithmetic (plain NumPy formulas do).
     """
-    point = np.atleast_1d(np.asarray(x, dtype=float))
+    point = np.atleast_1d(finite_array(x, "x"))
     h = 1e-20
     gradient = np.empty(point.size)
     for index in range(point.size):
@@ -108,7 +114,11 @@ def jacobian(
     step: float | None = None,
 ) -> np.ndarray:
     """Finite-difference Jacobian of ``f: R^n -> R^m`` evaluated at ``x``."""
-    point = np.atleast_1d(np.asarray(x, dtype=float)).copy()
+    point = np.atleast_1d(finite_array(x, "x")).copy()
+    if step is not None:
+        step = finite_number(step, "step")
+        if step <= 0:
+            raise ValueError("step must be positive")
     n = point.size
     base = np.atleast_1d(np.asarray(f(point.copy()), dtype=float))
     result = np.empty((base.size, n))
@@ -130,7 +140,11 @@ def hessian(
     step: float | None = None,
 ) -> np.ndarray:
     """Central-difference Hessian of a scalar field ``f: R^n -> R``."""
-    point = np.atleast_1d(np.asarray(x, dtype=float))
+    point = np.atleast_1d(finite_array(x, "x"))
+    if step is not None:
+        step = finite_number(step, "step")
+        if step <= 0:
+            raise ValueError("step must be positive")
     n = point.size
     steps = np.full(n, step if step is not None else float(np.finfo(float).eps) ** (1.0 / 4.0))
     f0 = float(f(point.copy()))

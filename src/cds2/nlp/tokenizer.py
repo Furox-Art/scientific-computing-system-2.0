@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .._validation import require_integer
+
 __all__ = ["BPETokenizer"]
 
 
@@ -11,6 +13,7 @@ class BPETokenizer:
     END_OF_WORD = "</w>"
 
     def __init__(self, merges: int = 64) -> None:
+        merges = require_integer(merges, "merges")
         if merges < 1:
             msg = "merges must be at least 1"
             raise ValueError(msg)

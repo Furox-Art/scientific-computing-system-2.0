@@ -10,6 +10,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import linear_sum_assignment
 
+from ._validation import finite_array, integer_array, require_integer
+
 __all__ = [
     "AssignmentResult",
     "KnapsackResult",
@@ -55,7 +57,7 @@ class AssignmentResult:
 
 def _as_distance_matrix(matrix: FloatArray | Sequence[Sequence[float]]) -> FloatArray:
     """Validate and coerce ``matrix`` into a square non-negative distance matrix."""
-    array: FloatArray = np.asarray(matrix, dtype=float)
+    array = finite_array(matrix, "distance matrix")
     if (
         array.ndim != 2
         or array.shape[0] != array.shape[1]
@@ -79,6 +81,7 @@ def nearest_neighbor_tsp(
     start: int = 0,
 ) -> TourResult:
     """Greedy nearest-neighbour heuristic for the travelling-salesman problem."""
+    start = require_integer(start, "start")
     matrix = _as_distance_matrix(distance_matrix)
     city_count = matrix.shape[0]
     if not 0 <= start < city_count:
@@ -118,13 +121,17 @@ def two_opt(
     """Improve a closed tour with 2-opt edge exchanges until no swap helps."""
     matrix = _as_distance_matrix(distance_matrix)
     city_count = matrix.shape[0]
-    nodes: IntArray = np.asarray(tour, dtype=np.int64)
+    nodes: IntArray = integer_array(tour, "tour")
+    if nodes.size == 0:
+        raise ValueError("tour must visit every city exactly once and return to the start")
     if nodes[0] != nodes[-1]:
         msg = "tour must start and end at the same city"
         raise ValueError(msg)
     if int(nodes.min()) < 0 or int(nodes.max()) >= city_count:
         msg = "tour contains city indices outside the distance matrix"
         raise ValueError(msg)
+    if nodes.size != city_count + 1 or sorted(nodes[:-1].tolist()) != list(range(city_count)):
+        raise ValueError("tour must visit every city exactly once and return to the start")
 
     initial_cost = _tour_cost(nodes, matrix)
     best_cost = initial_cost
@@ -160,8 +167,8 @@ def knapsack_01(
     capacity: float,
 ) -> KnapsackResult:
     """Exact 0/1 knapsack via dynamic programming over integer capacity units."""
-    weight_array = np.asarray(weights, dtype=float)
-    value_array = np.asarray(values, dtype=float)
+    weight_array = finite_array(weights, "weights")
+    value_array = finite_array(values, "values")
     if (
         weight_array.ndim != 1
         or value_array.ndim != 1
@@ -176,6 +183,8 @@ def knapsack_01(
     if not all(item.is_integer() for item in (*weight_values, capacity_value)):
         msg = "weights and capacity must be integer-valued for exact DP"
         raise ValueError(msg)
+    if any(item < 0 for item in weight_values):
+        raise ValueError("weights must be non-negative")
 
     capacity_units = int(round(capacity_value))
     if capacity_units <= 0:

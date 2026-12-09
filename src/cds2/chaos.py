@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "EmbeddingResult",
     "LyapunovResult",
@@ -60,7 +62,9 @@ def delay_embed(
 
     Returns the matrix whose rows are ``[x(t), x(t+delay), ..., x(t+(d-1)*delay)]``.
     """
-    series = np.asarray(signal, dtype=float)
+    series = finite_array(signal, "signal")
+    dimension = require_integer(dimension, "dimension")
+    delay = require_integer(delay, "delay")
     if dimension < 1:
         msg = "dimension must be at least 1"
         raise ValueError(msg)
@@ -193,6 +197,9 @@ def correlation_dimension(
     radius grid.
     """
     embedded = delay_embed(signal, dimension=embedding_dimension, delay=delay).embedded
+    sample_limit = require_integer(sample_limit, "sample_limit")
+    if sample_limit < 1:
+        raise ValueError("sample_limit must be at least 1")
     n = embedded.shape[0]
     if n > sample_limit:
         step = int(np.ceil(n / sample_limit))
@@ -247,7 +254,8 @@ def sample_entropy(
     Defaults to the standard tolerance of ``0.2 * std``; higher values mean
     more complexity, 0 means perfectly predictable.
     """
-    series = np.asarray(signal, dtype=float)
+    series = finite_array(signal, "signal")
+    dimension = require_integer(dimension, "dimension")
     if series.ndim != 1 or series.size < dimension + 2:
         msg = "series too short for sample entropy"
         raise ValueError(msg)
@@ -310,6 +318,10 @@ def logistic_map(
     The first ``discard`` transient iterates are dropped; a tiny amount of
     noise keeps trajectories off unstable fixed points.
     """
+    r = finite_number(r, "r")
+    length = require_integer(length, "length")
+    discard = require_integer(discard, "discard")
+    x0 = finite_number(x0, "x0")
     if not 0.0 <= r <= 4.0:
         msg = "r must lie in [0, 4]"
         raise ValueError(msg)

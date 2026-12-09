@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from .._validation import require_integer
 from ._base import BaseEstimator
 
 __all__ = ["PCASKL"]
@@ -34,16 +35,27 @@ class PCASKL(BaseEstimator):
         self.mean_ = X.mean(axis=0)
         X_centered = X - self.mean_
         U, s, Vt = np.linalg.svd(X_centered, full_matrices=False)
-        n_components = self.n_components or min(X.shape)
+        if self.n_components is None:
+            n_components = min(X.shape)
+        else:
+            n_components = require_integer(self.n_components, "n_components")
+            if not 1 <= n_components <= min(X.shape):
+                raise ValueError("n_components must be between 1 and min(n_samples, n_features)")
         self.components_ = Vt[:n_components]
         n_samples = X.shape[0]
-        self.explained_variance_ = (s[:n_components] ** 2) / (n_samples - 1)
+        self.explained_variance_ = (
+            np.zeros(n_components, dtype=np.float64)
+            if n_samples < 2
+            else (s[:n_components] ** 2) / (n_samples - 1)
+        )
         return self
 
     def transform(self, X: Any) -> np.ndarray:
         if self.components_ is None or self.mean_ is None:
             raise RuntimeError("model not fitted")
         Xc = self._check_X(X)
+        if Xc.shape[1] != self.components_.shape[1]:
+            raise ValueError("x has a different number of features than the fitted data")
         transformed: np.ndarray = (Xc - self.mean_) @ self.components_.T
         return transformed
 

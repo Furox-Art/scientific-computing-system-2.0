@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from .._validation import finite_number, require_integer
 from .history import BenchHistory
 
 
@@ -84,6 +85,10 @@ class RegressionGate:
         max_tolerance: float = 0.30,
         history: BenchHistory | None = None,
     ) -> None:
+        tolerance = finite_number(tolerance, "tolerance")
+        lookback = require_integer(lookback, "lookback")
+        dispersion_multiplier = finite_number(dispersion_multiplier, "dispersion_multiplier")
+        max_tolerance = finite_number(max_tolerance, "max_tolerance")
         if tolerance < 0:
             raise ValueError("tolerance must be >= 0")
         if lookback < 1:

@@ -9,6 +9,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array
+
 __all__ = [
     "FloatArray",
     "SummaryResult",
@@ -54,6 +56,8 @@ def tfidf_matrix(documents: Sequence[str]) -> TfidfResult:
     documents); inverse document frequency uses the smoothed form
     ``ln((1 + N) / (1 + df)) + 1``.
     """
+    if isinstance(documents, str):
+        raise TypeError("documents must be a sequence of documents, not a single string")
     doc_tokens = [tokenize(document) for document in documents]
     vocabulary = sorted({token for tokens in doc_tokens for token in tokens})
     if not vocabulary:
@@ -75,15 +79,19 @@ def tfidf_matrix(documents: Sequence[str]) -> TfidfResult:
 
 def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
     """Cosine of the angle between two vectors; 0.0 when a norm vanishes."""
-    left = np.asarray(a, dtype=float)
-    right = np.asarray(b, dtype=float)
+    left = finite_array(a, "a")
+    right = finite_array(b, "b")
     if left.shape != right.shape:
         msg = "vectors must have equal length"
         raise ValueError(msg)
-    norm_product = float(np.linalg.norm(left) * np.linalg.norm(right))
-    if norm_product == 0.0:
+    left_scale = float(np.max(np.abs(left))) if left.size else 0.0
+    right_scale = float(np.max(np.abs(right))) if right.size else 0.0
+    if left_scale == 0.0 or right_scale == 0.0:
         return 0.0
-    return float((left @ right) / norm_product)
+    scaled_left = left / left_scale
+    scaled_right = right / right_scale
+    norm_product = float(np.linalg.norm(scaled_left) * np.linalg.norm(scaled_right))
+    return float((scaled_left @ scaled_right) / norm_product)
 
 
 def jaccard_similarity(text_a: str, text_b: str) -> float:

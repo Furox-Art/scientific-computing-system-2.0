@@ -8,6 +8,8 @@ from collections.abc import Sequence
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import require_integer
+
 __all__ = [
     "entropy",
     "joint_entropy",
@@ -38,8 +40,8 @@ def _as_probabilities(values: Sequence[float] | FloatArray) -> FloatArray:
 
 
 def _log_base(base: float) -> float:
-    if not math.isfinite(base) or base <= 0 or math.isclose(base, 1.0):
-        msg = "base must be finite, positive and different from 1"
+    if not math.isfinite(base) or base <= 1.0:
+        msg = "base must be finite and greater than 1"
         raise ValueError(msg)
     return math.log(base)
 
@@ -184,6 +186,8 @@ def permutation_entropy(
     if series.ndim != 1 or not np.all(np.isfinite(series)):
         msg = "signal must be a finite 1-D sequence"
         raise ValueError(msg)
+    order = require_integer(order, "order")
+    delay = require_integer(delay, "delay")
     if order < 2:
         msg = "order must be at least 2"
         raise ValueError(msg)

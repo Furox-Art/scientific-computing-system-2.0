@@ -104,6 +104,9 @@ def weibull_fit(
         shape, _loc, scale = sp_stats.weibull_min.fit(failures_only, floc=0.0)
         return WeibullFit(shape=float(shape), scale=float(scale))
 
+    raw_mask = np.asarray(failures_mask)
+    if raw_mask.dtype.kind != "b":
+        raise ValueError("failures_mask must be a boolean array")
     mask = np.asarray(failures_mask, dtype=bool)
     if mask.ndim != 1 or mask.shape != data.shape:
         raise ValueError("failures_mask must match durations shape")
@@ -150,7 +153,7 @@ def availability(mtbf_value: float, mttr: float) -> float:
         raise ValueError("mtbf must be positive and finite")
     if not np.isfinite(mttr) or mttr < 0.0:
         raise ValueError("mttr must be non-negative and finite")
-    return float(mtbf_value / (mtbf_value + mttr))
+    return float(1.0 / (1.0 + mttr / mtbf_value))
 
 
 def weibull_survival(

@@ -9,6 +9,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy import stats as sp_stats
 
+from ._validation import finite_array, finite_number, integer_array
+
 __all__ = [
     "BetaPosterior",
     "NormalNormalPosterior",
@@ -69,9 +71,15 @@ def beta_binomial_update(
     prior_beta: float = 1.0,
 ) -> BetaPosterior:
     """Conjugate Beta-Binomial update; sequences accumulate batch evidence."""
-    alpha = prior_alpha + int(np.sum(np.asarray(successes, dtype=int)))
-    beta = prior_beta + int(np.sum(np.asarray(failures, dtype=int)))
-    if prior_alpha <= 0 or prior_beta <= 0 or alpha < 0 or beta < 0:
+    prior_alpha = finite_number(prior_alpha, "prior_alpha")
+    prior_beta = finite_number(prior_beta, "prior_beta")
+    success_values = integer_array(successes, "successes")
+    failure_values = integer_array(failures, "failures")
+    if np.any(success_values < 0) or np.any(failure_values < 0):
+        raise ValueError("successes and failures must be non-negative")
+    alpha = prior_alpha + int(np.sum(success_values))
+    beta = prior_beta + int(np.sum(failure_values))
+    if prior_alpha <= 0 or prior_beta <= 0:
         msg = "prior parameters must be positive"
         raise ValueError(msg)
     return BetaPosterior(alpha=float(alpha), beta=float(beta))
@@ -84,10 +92,15 @@ def normal_normal_update(
     prior_sigma: float = 10.0,
 ) -> NormalNormalPosterior:
     """Conjugate normal posterior for a mean with a known observation sigma."""
+    known_sigma = finite_number(known_sigma, "known_sigma")
+    prior_sigma = finite_number(prior_sigma, "prior_sigma")
+    prior_mean = finite_number(prior_mean, "prior_mean")
     if known_sigma <= 0 or prior_sigma <= 0:
         msg = "sigmas must be positive"
         raise ValueError(msg)
-    data = np.asarray(observations, dtype=float)
+    data = finite_array(observations, "observations")
+    if data.size == 0:
+        raise ValueError("observations must be non-empty")
     n = data.size
     likelihood_precision = n / known_sigma**2
     prior_precision = 1.0 / prior_sigma**2
@@ -105,13 +118,19 @@ def gamma_poisson_update(
     prior_rate: float = 1.0,
 ) -> GammaPoissonPosterior:
     """Conjugate Gamma-Poisson update over an event rate per unit exposure."""
+    prior_shape = finite_number(prior_shape, "prior_shape")
+    prior_rate = finite_number(prior_rate, "prior_rate")
+    exposure = finite_number(exposure, "exposure")
     if prior_shape <= 0 or prior_rate <= 0:
         msg = "prior parameters must be positive"
         raise ValueError(msg)
     if exposure <= 0:
         msg = "exposure must be positive"
         raise ValueError(msg)
-    total_events = int(np.sum(np.asarray(event_counts, dtype=int)))
+    counts = integer_array(event_counts, "event_counts")
+    if np.any(counts < 0):
+        raise ValueError("event counts must be non-negative")
+    total_events = int(np.sum(counts))
     return GammaPoissonPosterior(shape=prior_shape + total_events, rate=prior_rate + exposure)
 
 
@@ -154,12 +173,14 @@ class NaiveBayes:
         self._log_priors: dict[float, float] = {}
 
     def fit(self, features: Sequence[Sequence[float]], labels: Sequence[object]) -> NaiveBayes:
-        matrix = np.asarray(features, dtype=float)
+        matrix = finite_array(features, "features")
         targets = np.asarray(labels)
         if matrix.ndim != 2 or targets.ndim != 1 or matrix.shape[0] != targets.size:
             msg = "features must be 2-D and labels 1-D with matching lengths"
             raise ValueError(msg)
         self.classes_ = np.unique(targets).astype(float)
+        if not np.all(np.isfinite(self.classes_)):
+            raise ValueError("labels must be finite")
         count = targets.size
         for cls in self.classes_.tolist():
             mask = targets == cls
@@ -175,7 +196,7 @@ class NaiveBayes:
         if self.classes_ is None:
             msg = "model is not fitted"
             raise RuntimeError(msg)
-        matrix = np.asarray(features, dtype=float)
+        matrix = finite_array(features, "features")
         scores = np.empty((matrix.shape[0], self.classes_.size))
         for column, cls in enumerate(self.classes_.tolist()):
             gaussian = sp_stats.norm(loc=self._means[cls], scale=self._stds[cls])

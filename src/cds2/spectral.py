@@ -7,6 +7,7 @@ from numpy.typing import NDArray
 from scipy import sparse
 
 from ._determinism import canonicalize_signs, start_vector
+from ._validation import require_integer
 from .ml import KMeans
 
 __all__ = [
@@ -25,6 +26,10 @@ def laplacian(adj: object, normalized: bool = False) -> sparse.csr_matrix:
     # (count of neighbours). Using the binary degree made L = D_binary - W
     # and rows summed to -8 instead of 0 on [[0,9,1],[9,0,0],[1,0,0]].
     matrix = sparse.coo_matrix(adj).tocsr()
+    if matrix.data.size and not np.all(np.isfinite(matrix.data)):
+        raise ValueError("adjacency entries must be finite")
+    if matrix.data.size and np.any(matrix.data < 0):
+        raise ValueError("adjacency weights must be non-negative")
     degree = np.asarray(matrix.sum(axis=1)).ravel().astype(float)
     degree_matrix = sparse.diags(degree)
     combinatorial = (degree_matrix - matrix).tocsr()
@@ -88,6 +93,7 @@ def spectral_cluster(
     normalized: bool = True,
 ) -> NDArray[np.int64]:
     """Cluster graph nodes by k-means on the bottom Laplacian eigenvectors."""
+    n_clusters = require_integer(n_clusters, "n_clusters")
     laplacian_matrix = laplacian(adj, normalized=normalized)
     n = laplacian_matrix.shape[0]
     if not 1 <= n_clusters <= n:

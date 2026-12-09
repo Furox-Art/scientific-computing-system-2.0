@@ -8,6 +8,8 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import linprog
 
+from ._validation import finite_array, require_integer
+
 __all__ = [
     "EliminationResult",
     "MixedEquilibrium",
@@ -98,6 +100,7 @@ def iterated_elimination(
     if row_payoffs.shape != col_payoffs.shape:
         msg = "row and column payoffs must share a shape"
         raise ValueError(msg)
+    max_rounds = require_integer(max_rounds, "max_rounds")
     if max_rounds < 1:
         msg = "max_rounds >= 1 is required"
         raise ValueError(msg)
@@ -177,9 +180,14 @@ def zero_sum_mixed(payoff_row: object) -> MixedEquilibrium:
 def expected_payoff(payoff_row: object, row_strategy: object, col_strategy: object) -> float:
     """Expected payoff ``r^T A c`` of mixed strategies over the row player's matrix."""
     matrix = _as_matrix(payoff_row)
-    row_vector = np.asarray(row_strategy, dtype=float)
-    col_vector = np.asarray(col_strategy, dtype=float)
-    if abs(float(row_vector.sum()) - 1.0) > 1e-9 or abs(float(col_vector.sum()) - 1.0) > 1e-9:
+    row_vector = finite_array(row_strategy, "row_strategy")
+    col_vector = finite_array(col_strategy, "col_strategy")
+    if (
+        np.any(row_vector < 0)
+        or np.any(col_vector < 0)
+        or abs(float(row_vector.sum()) - 1.0) > 1e-9
+        or abs(float(col_vector.sum()) - 1.0) > 1e-9
+    ):
         msg = "strategies must be probability vectors"
         raise ValueError(msg)
     if row_vector.size != matrix.shape[0] or col_vector.size != matrix.shape[1]:

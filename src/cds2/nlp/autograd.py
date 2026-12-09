@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Callable
+
+from .._validation import finite_number
 
 __all__ = ["Value"]
 
@@ -17,7 +20,7 @@ class Value:
         parents: tuple[Value, ...] = (),
         op: str = "",
     ) -> None:
-        self.data = float(data)
+        self.data = finite_number(data, "data")
         self.grad = 0.0
         self._parents = parents
         self._op = op
@@ -69,6 +72,7 @@ class Value:
     def __pow__(self, exponent: float) -> Value:
         if isinstance(exponent, Value):
             raise TypeError("Value supports only constant exponents")
+        exponent = finite_number(exponent, "exponent")
         result = Value(self.data**exponent, (self,), f"**{exponent}")
 
         def propagate() -> None:
@@ -108,16 +112,19 @@ class Value:
         """Backpropagate gradients through every ancestor operation."""
         ordered: list[Value] = []
         seen: set[int] = set()
-
-        def visit(node: Value) -> None:
+        stack: list[tuple[Value, bool]] = [(self, False)]
+        while stack:
+            node, expanded = stack.pop()
+            if expanded:
+                ordered.append(node)
+                continue
             if id(node) in seen:
-                return
+                continue
             seen.add(id(node))
+            stack.append((node, True))
             for parent in node._parents:
-                visit(parent)
-            ordered.append(node)
+                stack.append((parent, False))
 
-        visit(self)
         self.grad = 1.0
         for node in reversed(ordered):
             node._backward()
@@ -129,6 +136,6 @@ class Value:
 def _coerce(other: object) -> Value:
     if isinstance(other, Value):
         return other
-    if isinstance(other, (int, float)):
-        return Value(float(other))
-    raise TypeError(f"unsupported operand: {type(other).__name__}")
+    if isinstance(other, bool) or not isinstance(other, numbers.Real):
+        raise TypeError(f"unsupported operand: {type(other).__name__}")
+    return Value(float(other))

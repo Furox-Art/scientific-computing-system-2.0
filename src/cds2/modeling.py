@@ -8,6 +8,8 @@ from collections.abc import Iterator, Mapping
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_number, require_integer
+
 __all__ = [
     "Expression",
     "Constant",
@@ -93,7 +95,7 @@ class Constant(Expression):
     """A fixed numeric literal."""
 
     def __init__(self, value: float) -> None:
-        self.value = float(value)
+        self.value = finite_number(value, "value")
 
     def variables(self) -> set[str]:
         return set()
@@ -135,7 +137,7 @@ class BinaryOp(Expression):
         self.right = right
 
     def variables(self) -> set[str]:
-        return self.left.variables() | self.right.variables()
+        return _collect_variables(self)
 
 
 class Add(BinaryOp):
@@ -189,7 +191,7 @@ class Negate(Expression):
         self.operand = operand
 
     def variables(self) -> set[str]:
-        return self.operand.variables()
+        return _collect_variables(self)
 
     def _latex(self) -> str:
         inner = (
@@ -208,41 +210,78 @@ def _parenthesize_add(expr: Expression) -> str:
 
 
 # ------------------------------------------------------------ operations ----
+def _collect_variables(root: Expression) -> set[str]:
+    """Collect variable names iteratively (deep trees cannot overflow the stack)."""
+    found: set[str] = set()
+    stack: list[Expression] = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Variable):
+            found.add(node.name)
+        elif isinstance(node, BinaryOp):
+            stack.append(node.left)
+            stack.append(node.right)
+        elif isinstance(node, Negate):
+            stack.append(node.operand)
+    return found
+
+
 def diff(expression: Expression, variable: str) -> Expression:
-    """Symbolic partial derivative of ``expression`` w.r.t. ``variable``."""
-    if isinstance(expression, Constant):
-        return Constant(0.0)
-    if isinstance(expression, Variable):
-        return Constant(1.0 if expression.name == variable else 0.0)
-    if isinstance(expression, Negate):
-        return Negate(diff(expression.operand, variable))
-    if isinstance(expression, Add):
-        return Add(diff(expression.left, variable), diff(expression.right, variable))
-    if isinstance(expression, Subtract):
-        return Subtract(diff(expression.left, variable), diff(expression.right, variable))
-    if isinstance(expression, Multiply):
-        return Add(
-            Multiply(diff(expression.left, variable), expression.right),
-            Multiply(expression.left, diff(expression.right, variable)),
-        )
-    if isinstance(expression, Divide):
-        numerator = Subtract(
-            Multiply(diff(expression.left, variable), expression.right),
-            Multiply(expression.left, diff(expression.right, variable)),
-        )
-        return Divide(numerator, Power(expression.right, Constant(2.0)))
-    if isinstance(expression, Power):
-        if isinstance(expression.right, Constant):
-            reduced_power = Power(expression.left, Constant(expression.right.value - 1.0))
-            return Multiply(
-                Multiply(expression.right, reduced_power),
-                diff(expression.left, variable),
+    """Symbolic partial derivative of ``expression`` w.r.t. ``variable`` (iterative)."""
+    computed: dict[int, Expression] = {}
+    stack: list[tuple[Expression, bool]] = [(expression, False)]
+    while stack:
+        node, expanded = stack.pop()
+        if isinstance(node, Constant):
+            computed[id(node)] = Constant(0.0)
+            continue
+        if isinstance(node, Variable):
+            computed[id(node)] = Constant(1.0 if node.name == variable else 0.0)
+            continue
+        if not expanded:
+            if isinstance(node, Negate):
+                stack.append((node, True))
+                stack.append((node.operand, False))
+            elif isinstance(node, BinaryOp):
+                stack.append((node, True))
+                stack.append((node.left, False))
+                stack.append((node.right, False))
+            else:
+                raise NotImplementedError(f"differentiation not defined for {type(node).__name__}")
+            continue
+        if isinstance(node, Negate):
+            computed[id(node)] = Negate(computed[id(node.operand)])
+        elif isinstance(node, Add):
+            computed[id(node)] = Add(computed[id(node.left)], computed[id(node.right)])
+        elif isinstance(node, Subtract):
+            computed[id(node)] = Subtract(computed[id(node.left)], computed[id(node.right)])
+        elif isinstance(node, Multiply):
+            computed[id(node)] = Add(
+                Multiply(computed[id(node.left)], node.right),
+                Multiply(node.left, computed[id(node.right)]),
             )
-        if isinstance(expression.left, Constant):
-            log_term = Multiply(Constant(math.log(expression.left.value)), expression)
-            return Multiply(log_term, diff(expression.right, variable))
-        raise NotImplementedError("d/dx u(x)^v(x): take logarithms or provide a numeric base")
-    raise NotImplementedError(f"differentiation not defined for {type(expression).__name__}")
+        elif isinstance(node, Divide):
+            numerator = Subtract(
+                Multiply(computed[id(node.left)], node.right),
+                Multiply(node.left, computed[id(node.right)]),
+            )
+            computed[id(node)] = Divide(numerator, Power(node.right, Constant(2.0)))
+        else:  # Power
+            assert isinstance(node, Power)
+            if isinstance(node.right, Constant):
+                reduced_power = Power(node.left, Constant(node.right.value - 1.0))
+                computed[id(node)] = Multiply(
+                    Multiply(node.right, reduced_power),
+                    computed[id(node.left)],
+                )
+            elif isinstance(node.left, Constant):
+                log_term = Multiply(Constant(math.log(node.left.value)), node)
+                computed[id(node)] = Multiply(log_term, computed[id(node.right)])
+            else:
+                raise NotImplementedError(
+                    "d/dx u(x)^v(x): take logarithms or provide a numeric base"
+                )
+    return computed[id(expression)]
 
 
 def integrate(expression: Expression, variable: str) -> Expression:
@@ -419,6 +458,14 @@ def _simplify_once(expression: Expression) -> Expression:
     right = _simplify_once(expression.right)
 
     if isinstance(left, Constant) and isinstance(right, Constant):
+        if isinstance(expression, Divide) and right.value == 0.0:
+            return _rebuild(type(expression), left, right)
+        if (
+            isinstance(expression, Power)
+            and left.value < 0.0
+            and not float(right.value).is_integer()
+        ):
+            return _rebuild(type(expression), left, right)
         rebuilt = _rebuild(type(expression), left, right)
         return Constant(evaluate(rebuilt, {}))
 
@@ -442,7 +489,11 @@ def _simplify_once(expression: Expression) -> Expression:
         if isinstance(right, Constant) and right.value == 1.0:
             return left
     if isinstance(expression, Divide):
-        if isinstance(left, Constant) and left.value == 0.0:
+        if (
+            isinstance(left, Constant)
+            and left.value == 0.0
+            and not (isinstance(right, Constant) and right.value == 0.0)
+        ):
             return Constant(0.0)
         if isinstance(right, Constant) and right.value == 1.0:
             return left
@@ -502,41 +553,63 @@ def substitute(expression: Expression, replacements: Mapping[str, object]) -> Ex
 
 
 def evaluate(expression: Expression, environment: dict[str, float]) -> float:
-    """Numerically evaluate the expression under a variable binding."""
-
-    def walk(node: Expression) -> float:
+    """Numerically evaluate the expression under a variable binding (iterative)."""
+    values: dict[int, float] = {}
+    stack: list[tuple[Expression, bool]] = [(expression, False)]
+    while stack:
+        node, expanded = stack.pop()
         if isinstance(node, Constant):
-            return node.value
+            values[id(node)] = node.value
+            continue
         if isinstance(node, Variable):
             if node.name not in environment:
                 msg = f"unbound variable: {node.name}"
                 raise KeyError(msg)
-            return float(environment[node.name])
+            values[id(node)] = finite_number(
+                environment[node.name], f"value for variable {node.name!r}"
+            )
+            continue
+        if not expanded:
+            if isinstance(node, Negate):
+                stack.append((node, True))
+                stack.append((node.operand, False))
+            elif isinstance(node, BinaryOp):
+                stack.append((node, True))
+                stack.append((node.left, False))
+                stack.append((node.right, False))
+            else:
+                raise NotImplementedError(type(node).__name__)
+            continue
         if isinstance(node, Negate):
-            return -walk(node.operand)
-        if isinstance(node, Add):
-            return float(walk(node.left) + walk(node.right))
-        if isinstance(node, Subtract):
-            return float(walk(node.left) - walk(node.right))
-        if isinstance(node, Multiply):
-            return float(walk(node.left) * walk(node.right))
-        if isinstance(node, Divide):
-            return float(walk(node.left) / walk(node.right))
-        if isinstance(node, Power):
-            return float(walk(node.left) ** walk(node.right))
-        raise NotImplementedError(type(node).__name__)
-
-    return walk(expression)
+            values[id(node)] = -values[id(node.operand)]
+        elif isinstance(node, Add):
+            values[id(node)] = float(values[id(node.left)] + values[id(node.right)])
+        elif isinstance(node, Subtract):
+            values[id(node)] = float(values[id(node.left)] - values[id(node.right)])
+        elif isinstance(node, Multiply):
+            values[id(node)] = float(values[id(node.left)] * values[id(node.right)])
+        elif isinstance(node, Divide):
+            values[id(node)] = float(values[id(node.left)] / values[id(node.right)])
+        else:  # Power
+            assert isinstance(node, Power)
+            values[id(node)] = float(values[id(node.left)] ** values[id(node.right)])
+    return values[id(expression)]
 
 
 def iter_postorder(expression: Expression) -> Iterator[Expression]:
-    """Yield expression nodes depth-first, children before parents."""
-    if isinstance(expression, Negate):
-        yield from iter_postorder(expression.operand)
-    elif isinstance(expression, BinaryOp):
-        yield from iter_postorder(expression.left)
-        yield from iter_postorder(expression.right)
-    yield expression
+    """Yield expression nodes depth-first, children before parents (iterative)."""
+    stack: list[tuple[Expression, bool]] = [(expression, False)]
+    while stack:
+        node, expanded = stack.pop()
+        if expanded:
+            yield node
+            continue
+        stack.append((node, True))
+        if isinstance(node, Negate):
+            stack.append((node.operand, False))
+        elif isinstance(node, BinaryOp):
+            stack.append((node.right, False))
+            stack.append((node.left, False))
 
 
 def to_latex(expression: Expression) -> str:
@@ -574,7 +647,7 @@ class MathModel:
             try:
                 substituted = substitute(self.equation, bindings)
                 return evaluate(substituted, {})
-            except ZeroDivisionError:
+            except (ZeroDivisionError, ValueError):
                 return float("inf")
 
         guess = initial_guess
@@ -601,6 +674,14 @@ class MathModel:
         epochs: int = 500,
     ) -> dict[str, float]:
         """Grid-free least-squares refinement of free parameters by GD."""
+        if not observations:
+            raise ValueError("observations must be non-empty")
+        learning_rate = finite_number(learning_rate, "learning_rate")
+        if learning_rate <= 0:
+            raise ValueError("learning_rate must be positive")
+        epochs = require_integer(epochs, "epochs")
+        if epochs < 1:
+            raise ValueError("epochs must be at least 1")
         current = dict(parameters)
         for _ in range(epochs):
             gradient: dict[str, float] = {name: 0.0 for name in current}

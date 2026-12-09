@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number
+
 __all__ = [
     "ControlChartResult",
     "CapabilityResult",
@@ -37,7 +39,7 @@ class ControlChartResult:
 
 
 def _as_series(values: Sequence[float] | FloatArray) -> FloatArray:
-    array = np.asarray(values, dtype=float)
+    array = finite_array(values, "values")
     if array.ndim != 1 or array.size < 2:
         msg = "values must be a 1-D series of at least two points"
         raise ValueError(msg)
@@ -105,6 +107,12 @@ def ewma_chart(
 ) -> ControlChartResult:
     """EWMA control chart with the standard time-varying limit formula."""
     series = _as_series(values)
+    lambda_smooth = finite_number(lambda_smooth, "lambda_smooth")
+    width = finite_number(width, "width")
+    if width <= 0:
+        raise ValueError("width must be positive")
+    if sigma is not None:
+        sigma = finite_number(sigma, "sigma")
     if not 0.0 < lambda_smooth <= 1.0:
         msg = "lambda_smooth must lie in (0, 1]"
         raise ValueError(msg)
@@ -178,13 +186,13 @@ def p_chart(
     defectives: Sequence[int] | FloatArray, lot_sizes: Sequence[int] | FloatArray
 ) -> ControlChartResult:
     """Attribute control chart for proportions across lots of varying size."""
-    counts = np.asarray(defectives, dtype=float)
-    sizes = np.asarray(lot_sizes, dtype=float)
+    counts = finite_array(defectives, "defectives")
+    sizes = finite_array(lot_sizes, "lot_sizes")
     if counts.shape != sizes.shape or counts.ndim != 1 or counts.size < 2:
         msg = "defectives and lot_sizes must be equal-length 1-D series"
         raise ValueError(msg)
-    if np.any(counts > sizes) or np.any(sizes <= 0):
-        msg = "each lot size must be positive and at least the defectives count"
+    if np.any(counts < 0) or np.any(counts > sizes) or np.any(sizes <= 0):
+        msg = "each lot size must be positive and at least the defectives count; defectives must be non-negative"
         raise ValueError(msg)
     proportion = counts / sizes
     p_bar = float(counts.sum() / sizes.sum())
@@ -223,6 +231,12 @@ def process_capability(
     from scipy import stats as sp_stats
 
     series = _as_series(values)
+    if lsl is not None:
+        lsl = finite_number(lsl, "lsl")
+    if usl is not None:
+        usl = finite_number(usl, "usl")
+    if lsl is not None and usl is not None and lsl >= usl:
+        raise ValueError("lsl must be less than usl")
     if lsl is None and usl is None:
         msg = "at least one specification limit is required"
         raise ValueError(msg)

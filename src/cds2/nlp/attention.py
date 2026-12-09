@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from .._validation import integer_at_least
+
 __all__ = [
     "AttentionWeights",
     "softmax",
@@ -18,10 +20,13 @@ FloatArray = NDArray[np.float64]
 
 
 def softmax(values: NDArray[np.float64], axis: int = -1) -> FloatArray:
-    """Numerically stable softmax along ``axis``."""
+    """Numerically stable softmax along ``axis`` (all-``-inf`` rows give zeros)."""
     shifted = values - values.max(axis=axis, keepdims=True)
     exponentials = np.exp(shifted)
-    return np.asarray(exponentials / exponentials.sum(axis=axis, keepdims=True))
+    totals = exponentials.sum(axis=axis, keepdims=True)
+    return np.asarray(
+        np.divide(exponentials, totals, out=np.zeros_like(exponentials), where=totals > 0)
+    )
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,7 @@ def multi_head_attention(
     mask: FloatArray | None = None,
 ) -> AttentionWeights:
     """Split the last dimension into ``heads`` and attend independently."""
+    heads = integer_at_least(heads, "heads", 1)
     if queries.shape[-1] % heads != 0:
         msg = "embedding dimension must be divisible by the head count"
         raise ValueError(msg)

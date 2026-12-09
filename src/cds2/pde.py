@@ -57,6 +57,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_number, require_integer
+
 __all__ = [
     "HeatResult",
     "WaveResult",
@@ -151,6 +153,9 @@ class Wave2DResult:
 
 
 def _check_grid_common(nx: int, length: float, t_final: float) -> None:
+    nx = require_integer(nx, "nx")
+    length = finite_number(length, "length")
+    t_final = finite_number(t_final, "t_final")
     if nx < 3:
         msg = "nx must be at least 3"
         raise ValueError(msg)

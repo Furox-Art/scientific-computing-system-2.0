@@ -8,6 +8,8 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
+from ._validation import finite_array, finite_number, require_integer
+
 __all__ = [
     "HeuristicResult",
     "GeneticOptions",
@@ -58,6 +60,10 @@ def _clip_to_bounds(point: FloatArray, bounds: FloatArray) -> FloatArray:
     return np.clip(point, bounds[:, 0], bounds[:, 1])
 
 
+def _finite_objective_value(value: object) -> float:
+    return finite_number(value, "objective value")
+
+
 def genetic_minimize(
     objective: Objective,
     bounds: Sequence[tuple[float, float]],
@@ -67,7 +73,7 @@ def genetic_minimize(
     """Real-coded genetic algorithm with tournament selection and blend crossover."""
     config = options or GeneticOptions()
     rng = np.random.default_rng(seed)
-    limits = np.asarray(bounds, dtype=float)
+    limits = finite_array(bounds, "bounds")
     if limits.ndim != 2 or limits.shape[1] != 2:
         msg = "bounds must be a sequence of (low, high) pairs"
         raise ValueError(msg)
@@ -76,7 +82,9 @@ def genetic_minimize(
     high = limits[:, 1]
 
     population = rng.uniform(low, high, size=(config.population_size, dimension))
-    fitness = np.array([objective(individual) for individual in population])
+    fitness = np.array(
+        [_finite_objective_value(objective(individual)) for individual in population]
+    )
     best_index = int(np.argmin(fitness))
     best_point = population[best_index].copy()
     best_value = float(fitness[best_index])
@@ -109,7 +117,9 @@ def genetic_minimize(
         keep = max(config.population_size - config.elitism, 0)
         population[:keep] = children[:keep]
         population[keep:] = elite
-        fitness = np.array([objective(individual) for individual in population])
+        fitness = np.array(
+            [_finite_objective_value(objective(individual)) for individual in population]
+        )
         current_best = int(np.argmin(fitness))
         if float(fitness[current_best]) < best_value:
             best_value = float(fitness[current_best])
@@ -144,13 +154,13 @@ def pso_minimize(
 ) -> HeuristicResult:
     """Particle swarm optimization over a box-constrained continuous space."""
     rng = np.random.default_rng(seed)
-    limits = np.asarray(bounds, dtype=float)
+    limits = finite_array(bounds, "bounds")
     if limits.ndim != 2 or limits.shape[1] != 2 or swarm_size < 2 or iterations < 1:
         msg = "invalid bounds or non-positive sizes"
         raise ValueError(msg)
 
     positions = rng.uniform(limits[:, 0], limits[:, 1], size=(swarm_size, limits.shape[0]))
-    values = np.array([objective(p) for p in positions])
+    values = np.array([_finite_objective_value(objective(p)) for p in positions])
     personal_best_positions = positions.copy()
     personal_best_values = values.copy()
     global_index = int(np.argmin(values))
@@ -168,7 +178,7 @@ def pso_minimize(
             + social * r_social * (global_best_position - positions)
         )
         positions = _clip_to_bounds(positions + velocities, limits)
-        values = np.array([objective(p) for p in positions])
+        values = np.array([_finite_objective_value(objective(p)) for p in positions])
 
         improved = values < personal_best_values
         personal_best_values = np.where(improved, values, personal_best_values)
@@ -198,20 +208,26 @@ def simulated_annealing(
     seed: int | None = None,
 ) -> HeuristicResult:
     """Gaussian-proposal simulated annealing with exponential cooling."""
+    steps = require_integer(steps, "steps")
+    initial_temperature = finite_number(initial_temperature, "initial_temperature")
+    step_scale = finite_number(step_scale, "step_scale")
+    cooling_rate = finite_number(cooling_rate, "cooling_rate")
+    if step_scale <= 0:
+        raise ValueError("step_scale must be positive")
     if steps < 1 or initial_temperature <= 0 or not 0.0 < cooling_rate <= 1.0:
         msg = "steps >= 1, temperature > 0 and 0 < cooling_rate <= 1 are required"
         raise ValueError(msg)
     rng = np.random.default_rng(seed)
-    current = np.atleast_1d(np.asarray(initial, dtype=float)).copy()
+    current = np.atleast_1d(finite_array(initial, "initial")).copy()
     limits: FloatArray | None = None
     if bounds is not None:
-        candidate = np.asarray(bounds, dtype=float)
+        candidate = finite_array(bounds, "bounds")
         if candidate.ndim != 2 or candidate.shape[1] != 2 or candidate.shape[0] != current.size:
             msg = "bounds must match the state dimension"
             raise ValueError(msg)
         limits = candidate
         current = _clip_to_bounds(current, limits)
-    current_value = objective(current)
+    current_value = _finite_objective_value(objective(current))
     best_point = current.copy()
     best_value = current_value
     temperature = initial_temperature
@@ -221,7 +237,7 @@ def simulated_annealing(
         proposal = current + rng.normal(scale=step_scale, size=current.size)
         if limits is not None:
             proposal = _clip_to_bounds(proposal, limits)
-        proposal_value = objective(proposal)
+        proposal_value = _finite_objective_value(objective(proposal))
         delta = proposal_value - current_value
         if delta < 0 or rng.random() < np.exp(-delta / max(temperature, 1e-12)):
             current = proposal

@@ -22,7 +22,12 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 def _flat_modules() -> int:
     src = ROOT / "src" / "cds2"
     return len(
-        [p for p in src.glob("*.py") if p.name not in ("__init__.py", "_version.py", "__main__.py")]
+        [
+            p
+            for p in src.glob("*.py")
+            if p.name not in ("__init__.py", "_version.py", "__main__.py")
+            and not p.stem.startswith("_")
+        ]
     )
 
 
@@ -86,9 +91,8 @@ def test_readme_subcommand_count_matches_parser() -> None:
     # README documents "All ten subcommands"; the word must change with the CLI.
     words = {10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen"}
     n = len(_cli_subcommands())
-    assert words.get(n, "ten") in README, (
-        f"CLI has {n} subcommands but README does not say '{words.get(n, 'ten')}'"
-    )
+    assert n in words, f"unexpected subcommand count {n}; extend the word map in this test"
+    assert words[n] in README, f"CLI has {n} subcommands but README does not say '{words[n]}'"
     for name in _cli_subcommands():
         assert name in README, f"subcommand {name!r} is absent from the README CLI list"
 
