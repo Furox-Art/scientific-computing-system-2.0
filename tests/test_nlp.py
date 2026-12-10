@@ -68,7 +68,11 @@ class TestBPETokenizer:
         tokenizer = BPETokenizer(merges=30).train("the cat sat on the mat the cat ate the rat")
         tokens = tokenizer.encode("the cat")
         assert tokens
-        assert tokens and tokenizer.decode(tokens)
+        assert tokenizer.decode(tokens)
+        # Learned merges must actually fire: some token is multi-character
+        # beyond single letters plus the end-of-word marker.
+        singles = set("thecat") | {tokenizer.END_OF_WORD}
+        assert any(len(tok) > 1 and tok not in singles for tok in tokens)
 
     def test_decode_roundtrip_letters(self) -> None:
         tokenizer = BPETokenizer(merges=10).train("hello world hello")
@@ -115,6 +119,21 @@ class TestAttention:
         values = np.random.default_rng(6).normal(size=(2, 6, 8))
         result = multi_head_attention(queries, keys, values, heads=4)
         assert result.output.shape == (2, 6, 8)
+        # Reference: independent per-head attention over contiguous slices.
+        head_dim = 2
+        per_head = [
+            scaled_dot_product_attention(
+                queries[:, :, h * head_dim : (h + 1) * head_dim],
+                keys[:, :, h * head_dim : (h + 1) * head_dim],
+                values[:, :, h * head_dim : (h + 1) * head_dim],
+            ).output
+            for h in range(4)
+        ]
+        expected = np.concatenate(per_head, axis=-1)
+        assert np.allclose(result.output, expected)
+        # A single-head computation must not accidentally match.
+        single = scaled_dot_product_attention(queries, keys, values).output
+        assert not np.allclose(result.output, single)
 
     def test_indivisible_dimension_raises(self) -> None:
         with pytest.raises(ValueError, match="divisible"):
@@ -140,7 +159,17 @@ class TestTinyGPT:
         model = TinyGPT(vocab_size=20, seed=9)
         sampled = model.sample([0], max_new_tokens=6, seed=1)
         assert len(sampled) == 7
+        assert sampled[0] == 0
         assert all(0 <= token < 20 for token in sampled)
+        # Sampling must be driven by forward(): replay the exact seeded
+        # softmax choice over forward([0]) logits for the first token.
+        from cds2.nlp.attention import softmax as _softmax
+
+        logits = model.forward([0])[-1]
+        expected_first = int(np.random.default_rng(1).choice(20, p=_softmax(logits)))
+        assert sampled[1] == expected_first
+        # Same seed reproduces the whole continuation.
+        assert model.sample([0], max_new_tokens=6, seed=1) == sampled
 
     def test_empty_prompt_raises(self) -> None:
         with pytest.raises(ValueError, match="at least one"):

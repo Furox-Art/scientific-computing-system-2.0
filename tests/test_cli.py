@@ -1,5 +1,6 @@
 """Tests for the cds2 command-line interface."""
 
+import re
 import runpy
 import subprocess
 import sys
@@ -82,8 +83,8 @@ class TestStatsCommand:
         code = main(["stats", "1,2,3,4,5"])
         out = capsys.readouterr().out
         assert code == 0
-        assert "mean" in out
-        assert "median" in out
+        assert float(re.search(r"mean\D*([\d.eE+-]+)", out).group(1)) == pytest.approx(3.0)  # type: ignore[union-attr]
+        assert float(re.search(r"median\D*([\d.eE+-]+)", out).group(1)) == pytest.approx(3.0)  # type: ignore[union-attr]
 
     def test_too_few_numbers_fails(self) -> None:
         assert main(["stats", "42"]) == 1
@@ -94,7 +95,8 @@ class TestIntegrateCommand:
         code = main(["integrate", "sin", "--a", "0", "--b", "3.14159265"])
         out = capsys.readouterr().out
         assert code == 0
-        assert "value" in out
+        value = float(re.search(r"value\D*([-\d.eE+]+)", out).group(1))  # type: ignore[union-attr]
+        assert value == pytest.approx(2.0, abs=1e-6)
 
     def test_unknown_function(self) -> None:
         assert main(["integrate", "tan", "--a", "0", "--b", "1"]) == 1
@@ -105,7 +107,9 @@ class TestLinsolveCommand:
         code = main(["linsolve", "--a", "3,1;1,2", "--b", "9,8"])
         out = capsys.readouterr().out
         assert code == 0
-        assert "solution" in out
+        solution_line = re.search(r"solution\s+([-\d.eE+\s]+)", out).group(1)  # type: ignore[union-attr]
+        values = [float(v) for v in solution_line.split()]
+        assert values == pytest.approx([2.0, 3.0])
 
     def test_non_square_rejected(self) -> None:
         assert main(["linsolve", "--a", "1,2,3;4,5,6", "--b", "1,2"]) == 1

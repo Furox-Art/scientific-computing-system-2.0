@@ -102,12 +102,16 @@ def normal_normal_update(
     if data.size == 0:
         raise ValueError("observations must be non-empty")
     n = data.size
-    likelihood_precision = n / known_sigma**2
-    prior_precision = 1.0 / prior_sigma**2
-    posterior_precision = prior_precision + likelihood_precision
+    # Scaled precisions: squaring sigmas first overflows at 1e200 and
+    # underflows at 1e-200 although the posterior mean is representable.
+    sigma_scale = max(known_sigma, prior_sigma)
+    prior_weight = (sigma_scale / prior_sigma) ** 2
+    likelihood_weight = n * (sigma_scale / known_sigma) ** 2
+    total_weight = prior_weight + likelihood_weight
     weighted_mean = (
-        prior_mean * prior_precision + float(data.mean()) * likelihood_precision
-    ) / posterior_precision
+        prior_mean * prior_weight + float(data.mean()) * likelihood_weight
+    ) / total_weight
+    posterior_precision = (total_weight / sigma_scale) / sigma_scale
     return NormalNormalPosterior(mean=weighted_mean, precision=posterior_precision)
 
 
@@ -175,6 +179,8 @@ class NaiveBayes:
     def fit(self, features: Sequence[Sequence[float]], labels: Sequence[object]) -> NaiveBayes:
         matrix = finite_array(features, "features")
         targets = np.asarray(labels)
+        if matrix.shape[0] == 0:
+            raise ValueError("features must contain at least one sample")
         if matrix.ndim != 2 or targets.ndim != 1 or matrix.shape[0] != targets.size:
             msg = "features must be 2-D and labels 1-D with matching lengths"
             raise ValueError(msg)

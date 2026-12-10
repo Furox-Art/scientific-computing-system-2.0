@@ -11,7 +11,7 @@ metadata:
 The NumPy build of Scientific Computing System. It is the same scientific
 project family as `scientific-computing-system`, but depends on the numerical
 stack and offers 46 flat modules plus 6 subpackages, 508 public exports, and
-2,244 tests with a 100% branch-coverage gate.
+2,244 tests with a 100% branch-coverage gate (GPU kernels omitted; they need CuPy/CUDA hardware).
 
 `2.0` in the package and repository name identifies this NumPy generation, not
 the version. The current release is **5.5.2**; import and CLI are `cds2`.
@@ -85,7 +85,7 @@ cds2 guided-fit-rerun guided-fit-results/guided_fit_manifest.json
   different dependency versions is not automatically equivalent.
 - The archived benchmark run in the README is from `cds2 3.0.0`, not the current
   release. Treat it as a historical measurement, not a present-day claim.
-- The suite enforces 100% branch coverage. Add tests for new branches.
+- The suite enforces 100% branch coverage (GPU-excluded). Add tests for new branches.
 - Optional C kernels (`_fast_kmeans`, `_fast_pagerank`) are compiled when a
   compiler is available; verify which implementation actually ran.
 - Use `scientific-computing-system` for zero-dependency or auditable pure-Python

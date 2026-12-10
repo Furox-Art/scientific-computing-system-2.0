@@ -10,7 +10,7 @@ from scipy import sparse as sp_sparse
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
-from ._validation import finite_array, integer_array, require_integer
+from ._validation import finite_array, finite_number, integer_array, require_integer
 
 if TYPE_CHECKING:
     pass
@@ -62,9 +62,15 @@ class StandardScaler:
             arr = arr.reshape(-1, 1)
         if arr.shape[0] == 0:
             raise ValueError("x must contain at least one sample")
-        self.mean_ = np.asarray(arr.mean(axis=0))
-        std = arr.std(axis=0)
-        self.scale_ = np.where(std == 0, 1.0, std)
+        # Per-column scaling: means/squares of 1e308-magnitude columns
+        # overflow before they can cancel.
+        col_scale = np.max(np.abs(arr), axis=0)
+        col_scale = np.where(col_scale == 0.0, 1.0, col_scale)
+        work = arr / col_scale
+        mean_work = work.mean(axis=0)
+        std_work = work.std(axis=0)
+        self.mean_ = np.asarray(mean_work * col_scale)
+        self.scale_ = np.where(std_work == 0, 1.0, std_work * col_scale)
         return self
 
     def transform(self, x: object) -> FloatArray:
@@ -176,20 +182,23 @@ class LogisticRegression:
         self.intercept_: float = 0.0
 
     def fit(self, x: object, y: object) -> LogisticRegression:
-        if not np.isfinite(self.learning_rate) or self.learning_rate <= 0.0:
+        try:
+            learning_rate = finite_number(self.learning_rate, "learning_rate")
+            l2 = finite_number(self.l2, "l2")
+        except TypeError as exc:
+            raise ValueError("learning_rate/l2 must be positive finite numbers") from exc
+        if learning_rate <= 0.0:
             raise ValueError("learning_rate must be a positive finite number")
         if self.max_iter < 1:
             raise ValueError("max_iter must be at least 1")
-        if not np.isfinite(self.l2) or self.l2 < 0.0:
+        if l2 < 0.0:
             raise ValueError("l2 must be a non-negative finite number")
-        features = np.asarray(x, dtype=float)
+        features = finite_array(x, "x")
         if features.ndim == 1:
             features = features.reshape(-1, 1)
         if features.ndim != 2 or features.shape[0] == 0 or features.shape[1] == 0:
             raise ValueError("x must contain a non-empty 2-D feature matrix")
-        if not bool(np.all(np.isfinite(features))):
-            raise ValueError("x must contain only finite values")
-        target = np.asarray(y, dtype=float)
+        target = finite_array(y, "y")
         if target.ndim != 1 or target.shape[0] != features.shape[0]:
             raise ValueError("y must be 1-D and match the number of samples")
         if not bool(np.all(np.isfinite(target))) or not bool(np.all(np.isin(target, [0.0, 1.0]))):
@@ -201,10 +210,10 @@ class LogisticRegression:
             logits = features @ weights + bias
             probs = _sigmoid(logits)
             error = probs - target
-            grad_w = (features.T @ error) / n_samples + self.l2 * weights
+            grad_w = (features.T @ error) / n_samples + l2 * weights
             grad_b = float(np.mean(error))
-            weights -= self.learning_rate * grad_w
-            bias -= self.learning_rate * grad_b
+            weights -= learning_rate * grad_w
+            bias -= learning_rate * grad_b
             if not bool(np.all(np.isfinite(weights))) or not np.isfinite(bias):
                 raise FloatingPointError("gradient descent diverged to non-finite parameters")
         self.coef_ = np.asarray(weights, dtype=np.float64)
@@ -245,6 +254,8 @@ class KMeans:
         self.cluster_centers_: FloatArray | None = None
         self.labels_: NDArray[np.int64] | None = None
         self.inertia_: float | None = None
+        self._fit_scale: float = 1.0
+        self._centers_scaled: FloatArray | None = None
 
     def fit(self, x: object) -> KMeans:
         points = finite_array(x, "x")
@@ -259,16 +270,23 @@ class KMeans:
             raise ValueError("max_iter must be at least 1")
         if not np.isfinite(self.tol) or self.tol < 0.0:
             raise ValueError("tol must be a non-negative finite number")
+        # Internal scaling: squared distances overflow at 1e308 data scale
+        # (k-means++ probabilities become NaN); labels are scale-invariant.
+        self._fit_scale = float(np.max(np.abs(points))) or 1.0
+        work = points / self._fit_scale
         rng = np.random.default_rng(self.seed)
-        centers = self._kmeans_pp_init(points, self.n_clusters, rng)
+        centers = self._kmeans_pp_init(work, self.n_clusters, rng)
         if _HAS_C_KERNEL and _c_kernel is not None:
-            _labels, centers = self._run_c_lloyd(points, centers)
+            _labels, centers = self._run_c_lloyd(work, centers)
         else:
-            _labels, centers = self._run_numpy_lloyd(points, centers)
-        distances = cdist(points, centers, "sqeuclidean")
+            _labels, centers = self._run_numpy_lloyd(work, centers)
+        distances = cdist(work, centers, "sqeuclidean")
         labels = distances.argmin(axis=1).astype(np.int64)
-        inertia = float(distances[np.arange(n_samples), labels].sum())
-        self.cluster_centers_ = np.asarray(centers, dtype=np.float64)
+        inertia = (
+            float(distances[np.arange(n_samples), labels].sum()) * self._fit_scale * self._fit_scale
+        )
+        self._centers_scaled = np.asarray(centers, dtype=np.float64)
+        self.cluster_centers_ = np.asarray(centers * self._fit_scale, dtype=np.float64)
         self.labels_ = labels
         self.inertia_ = inertia
         return self
@@ -337,7 +355,10 @@ class KMeans:
             raise ValueError("x has a different number of features than the fitted data")
         if not bool(np.all(np.isfinite(points))):
             raise ValueError("x must contain only finite values")
-        distances = cdist(points, self.cluster_centers_, "sqeuclidean")
+        centers = (
+            self._centers_scaled if self._centers_scaled is not None else self.cluster_centers_
+        )
+        distances = cdist(points / self._fit_scale, centers, "sqeuclidean")
         return np.asarray(distances.argmin(axis=1), dtype=np.int64)
 
     @staticmethod
@@ -380,8 +401,10 @@ class PCA:
             raise ValueError("n_components must be between 1 and min(n_samples, n_features)")
         self.mean_ = np.asarray(arr.mean(axis=0), dtype=np.float64)
         centered = arr - self.mean_
-        _u, s, vt = np.linalg.svd(centered, full_matrices=False)
-        variance = s**2 / max(arr.shape[0] - 1, 1)
+        data_scale = float(np.max(np.abs(centered))) if centered.size else 0.0
+        work = centered / data_scale if data_scale > 0.0 else centered
+        _u, s, vt = np.linalg.svd(work, full_matrices=False)
+        variance = (s * s) / max(arr.shape[0] - 1, 1)
         total_variance = float(variance.sum())
         self.components_ = np.asarray(vt[:k], dtype=np.float64)
         self.explained_variance_ratio_ = (
@@ -632,6 +655,12 @@ def mean_absolute_error(y_true: object, y_pred: object) -> float:
 
 def r2_score(y_true: object, y_pred: object) -> float:
     truth, predicted = _regression_arrays(y_true, y_pred)
-    ss_res = float(((truth - predicted) ** 2).sum())
-    ss_tot = float(((truth - truth.mean()) ** 2).sum())
+    scale = max(
+        float(np.max(np.abs(truth - predicted))) if truth.size else 0.0,
+        float(np.max(np.abs(truth - truth.mean()))) if truth.size else 0.0,
+    )
+    if scale == 0.0:
+        return 0.0
+    ss_res = float((((truth - predicted) / scale) ** 2).sum())
+    ss_tot = float((((truth - truth.mean()) / scale) ** 2).sum())
     return 1.0 - ss_res / ss_tot if ss_tot else 0.0

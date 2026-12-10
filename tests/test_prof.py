@@ -167,7 +167,9 @@ class TestBenchHistory:
         assert hist.load_range(start=date(2100, 1, 1)).empty
         assert hist.load_range(end=date(2000, 1, 1)).empty
 
-    def test_bad_lines_are_skipped(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    def test_bad_lines_fail_closed(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        # A corrupt (e.g. torn) line must fail the load, not silently
+        # vanish: skipping it once hid a regressed latest run from the gate.
         hist = BenchHistory(history_dir=tmp_path)
         p = hist.append(
             [
@@ -179,7 +181,8 @@ class TestBenchHistory:
         )
         with p.open("a", encoding="utf-8") as fh:
             fh.write("not json\n\n")
-        assert len(hist.load_range()) == 1
+        with pytest.raises(ValueError, match="corrupt"):
+            hist.load_range()
 
     def test_invalid_run_id_rejected(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
         hist = BenchHistory(history_dir=tmp_path)
@@ -267,7 +270,9 @@ class TestRegressionGate:
         )
         assert gate.assert_latest(df) is None
 
-    def test_entries_with_explicit_ratio_kept(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    def test_entries_with_explicit_ratio_recomputed(self, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        # A stored ratio is never trusted: load_range recomputes it from
+        # the timings so a forged ratio column cannot pass the gate.
         hist = BenchHistory(history_dir=tmp_path)
         hist.append(
             [
@@ -282,7 +287,7 @@ class TestRegressionGate:
             run_id="run-1",
         )
         df = hist.load_range()
-        assert df.iloc[0]["ratio"] == pytest.approx(9.99)
+        assert df.iloc[0]["ratio"] == pytest.approx(2.0)
 
     def test_git_commit_unknown_when_git_missing(self, tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
         import subprocess

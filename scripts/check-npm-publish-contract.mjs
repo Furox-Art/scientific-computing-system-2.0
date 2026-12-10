@@ -361,6 +361,22 @@ check("existing gates are retained", () => {
   assert.match(workflow, /Check whether this version already exists on npm/);
 });
 
+check("launcher success path launches the real CLI module", () => {
+  const script = `const { runSCS2 } = require(${JSON.stringify(join(repoRoot, "index.js"))}); runSCS2(["info"]);`;
+  const result = spawnSync(process.execPath, ["-e", script], {
+    encoding: "utf8",
+    env: { ...process.env },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /\d+\.\d+\.\d+/);
+  const binResult = spawnSync(process.execPath, [join(repoRoot, "bin", "scs2.js"), "info"], {
+    encoding: "utf8",
+    env: { ...process.env },
+  });
+  assert.equal(binResult.status, 0, binResult.stderr);
+  assert.match(binResult.stdout, /\d+\.\d+\.\d+/);
+});
+
 check("launcher inherits the caller cwd and handles spawn errors", () => {
   const launcherSource = readFileSync(join(repoRoot, "index.js"), "utf8");
   assert.doesNotMatch(launcherSource, /cwd\s*:/);

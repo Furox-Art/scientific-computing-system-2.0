@@ -195,6 +195,8 @@ def _save_metadata(suffix: str) -> dict[str, Any] | None:
 def save_figure(fig: Figure, path: str | Path, dpi: int = 150, close: bool = True) -> Path:
     """Save a figure to disk and optionally close it."""
     target = Path(path)
+    if target.is_dir():
+        raise IsADirectoryError(f"save_figure target is a directory: {target}")
     target.parent.mkdir(parents=True, exist_ok=True)
     suffix = target.suffix.lower()
     metadata = _save_metadata(suffix)
@@ -205,6 +207,8 @@ def save_figure(fig: Figure, path: str | Path, dpi: int = 150, close: bool = Tru
             fig.savefig(target, dpi=dpi, bbox_inches="tight", metadata=metadata)
     if close:
         matplotlib.pyplot.close(fig)
+    if not target.is_file():
+        raise OSError(f"figure was not written to the requested path: {target}")
     return target
 
 

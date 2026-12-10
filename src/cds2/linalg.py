@@ -88,11 +88,18 @@ def det(a: object) -> float | complex:
 
 
 def inv(a: object) -> np.ndarray:
-    return np.asarray(np.linalg.inv(_as_matrix(a, "a")))
+    result = np.asarray(np.linalg.inv(_as_matrix(a, "a")))
+    if not np.all(np.isfinite(result)):
+        raise OverflowError("inverse overflow: result is not finite")
+    return result
 
 
 def pinv(a: object, rcond: float | None = None) -> np.ndarray:
     arr = _as_numeric(a)
+    if rcond is not None:
+        rcond = finite_number(rcond, "rcond")
+        if rcond < 0:
+            raise ValueError("rcond must be non-negative")
     return np.asarray(np.linalg.pinv(arr) if rcond is None else np.linalg.pinv(arr, rcond=rcond))
 
 
@@ -118,7 +125,10 @@ def norm(x: object, ord: float | Literal["fro", "nuc"] | None = None) -> float: 
     value = _as_numeric(x)
     if value.ndim not in (1, 2):
         raise ValueError("norm expects a 1-D vector or 2-D matrix")
-    return float(np.linalg.norm(value, ord=ord))
+    scale = float(np.max(np.abs(value))) if value.size else 0.0
+    if scale == 0.0:
+        return 0.0
+    return float(np.linalg.norm(value / scale, ord=ord) * scale)
 
 
 def trace(a: object) -> float | complex:
@@ -134,6 +144,8 @@ def rank(a: object, tol: float | None = None) -> int:
     arr = _as_numeric(a)
     if tol is not None:
         tol = finite_number(tol, "tol")
+        if tol < 0:
+            raise ValueError("tol must be non-negative")
     return int(np.linalg.matrix_rank(arr) if tol is None else np.linalg.matrix_rank(arr, tol=tol))
 
 

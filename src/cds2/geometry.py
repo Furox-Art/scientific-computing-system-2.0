@@ -37,7 +37,12 @@ class HullResult:
 
 
 def _as_points(points: Sequence[Sequence[float]] | FloatArray) -> FloatArray:
-    array = np.asarray(points, dtype=float)
+    from cds2._validation import finite_array
+
+    try:
+        array = finite_array(points, "points")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("points must be a non-empty (n, 2) array") from exc
     if array.ndim != 2 or array.shape[1] != 2 or array.shape[0] < 1:
         msg = "points must be a non-empty (n, 2) array"
         raise ValueError(msg)
@@ -50,7 +55,11 @@ def convex_hull(points: Sequence[Sequence[float]] | FloatArray) -> HullResult:
     if pts.shape[0] < 3:
         unique = np.unique(pts, axis=0)
         return HullResult(vertices=unique)
-    hull = spatial.ConvexHull(pts)
+    try:
+        hull = spatial.ConvexHull(pts)
+    except spatial.QhullError:
+        # Degenerate (collinear/coincident) point sets have a segment hull.
+        return HullResult(vertices=np.unique(pts, axis=0))
     ordered = hull.vertices.tolist()
     return HullResult(vertices=pts[ordered], indices=np.asarray(ordered, dtype=np.int64))
 
@@ -71,7 +80,9 @@ def point_cloud_distances(
     left = _as_points(a)
     right = left if b is None else _as_points(b)
     differences = left[:, None, :] - right[None, :, :]
-    return np.asarray(np.sqrt((differences**2).sum(axis=-1)), dtype=float)
+    scale = np.max(np.abs(differences), axis=-1, keepdims=True)
+    scaled = np.where(scale > 0.0, differences / np.where(scale == 0.0, 1.0, scale), 0.0)
+    return np.asarray(np.sqrt((scaled * scaled).sum(axis=-1)) * scale[..., 0], dtype=float)
 
 
 def closest_pair(points: Sequence[Sequence[float]] | FloatArray) -> tuple[int, int, float]:
@@ -122,6 +133,9 @@ def point_in_polygon(point: Sequence[float], polygon: Sequence[Sequence[float]])
 def polygon_area(ring: Sequence[Sequence[float]] | FloatArray) -> float:
     """Unsigned shoelace area of a simple polygon."""
     vertices = _polygon_ring(ring)
+    # Translate to the first vertex first: at large offsets (unit square at
+    # 1e8) raw shoelace products cancel catastrophically to 0.0.
+    vertices = vertices - vertices[0]
     x_coords = vertices[:, 0]
     y_coords = vertices[:, 1]
     shifted_x = np.roll(x_coords, -1)
@@ -182,20 +196,34 @@ def line_intersection(
     )
     direction_r = r_end - p
     direction_s = s_end - q
-    denominator = direction_r[0] * direction_s[1] - direction_r[1] * direction_s[0]
-    if abs(denominator) < 1e-15:
+    # Scale-invariant form: normalize directions by their max component so
+    # the parallel test is a sine threshold, not an absolute 1e-15.
+    r_scale = float(np.max(np.abs(direction_r))) if direction_r.size else 0.0
+    s_scale = float(np.max(np.abs(direction_s))) if direction_s.size else 0.0
+    if r_scale == 0.0 or s_scale == 0.0:
+        msg = "lines are parallel or collinear"
+        raise ValueError(msg)
+    r_hat = direction_r / r_scale
+    s_hat = direction_s / s_scale
+    denominator = r_hat[0] * s_hat[1] - r_hat[1] * s_hat[0]
+    if abs(denominator) < 1e-12:
         msg = "lines are parallel or collinear"
         raise ValueError(msg)
     difference = q - p
-    t = (difference[0] * direction_s[1] - difference[1] * direction_s[0]) / denominator
-    point = p + t * direction_r
+    d_scale = float(np.max(np.abs(difference))) if difference.size else 0.0
+    if d_scale == 0.0:
+        return float(p[0]), float(p[1])
+    d_hat = difference / d_scale
+    t_prime = ((d_hat[0] * s_hat[1] - d_hat[1] * s_hat[0]) / denominator) * d_scale
+    point = p + t_prime * r_hat
     return float(point[0]), float(point[1])
 
 
 def centroid(points: Sequence[Sequence[float]] | FloatArray) -> tuple[float, float]:
     """Arithmetic mean position of a point set."""
     pts = _as_points(points)
-    mean = pts.mean(axis=0)
+    # Offset form: two 1e308 points sum to inf before the division.
+    mean = pts[0] + np.mean(pts - pts[0], axis=0)
     return float(mean[0]), float(mean[1])
 
 

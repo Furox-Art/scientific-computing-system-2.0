@@ -405,7 +405,9 @@ class TestKMeansGuards:
     def test_predict_1d_query_reshaped(self) -> None:
         model = ml.KMeans(n_clusters=2, seed=0).fit([1.0, 1.1, 9.0, 9.1])
         prediction = model.predict([9.05])
-        assert prediction[0] in (0, 1)
+        centers = model.cluster_centers_.ravel()
+        expected = int(np.argmin(np.abs(centers - 9.05)))
+        assert prediction[0] == expected
 
 
 class TestKMeansNumpyLoopBranches:

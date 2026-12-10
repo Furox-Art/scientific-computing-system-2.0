@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import platform
+import re
 import textwrap
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
@@ -25,7 +26,7 @@ from numpy.typing import NDArray
 from scipy import optimize as spo
 from scipy import stats as sps
 
-from ._validation import require_integer
+from ._validation import reject_link_components, require_integer
 from .optimize import FitResult, curve_fit
 
 ModelName = Literal["linear", "quadratic", "exponential", "power", "logistic"]
@@ -824,7 +825,9 @@ def plot_result(
     if len(datasets) != len(result.datasets):
         raise ValueError("datasets must match the fitted result count")
     target = Path(output_dir)
+    reject_link_components(target)
     target.mkdir(parents=True, exist_ok=True)
+    reject_link_components(target)
     paths: list[Path] = []
     stems = _dataset_file_stems(datasets)
     for ds, item, stem in zip(datasets, result.datasets, stems, strict=True):
@@ -988,20 +991,31 @@ def save_manifest(
     sigma_column: str | None = None,
 ) -> Path:
     target = Path(path)
-    target.write_text(
-        json.dumps(
-            manifest_dict(
-                result,
-                datasets,
-                x_column=x_column,
-                y_column=y_column,
-                sigma_column=sigma_column,
-            ),
-            indent=2,
-            allow_nan=False,
+    reject_link_components(target)
+    payload = json.dumps(
+        manifest_dict(
+            result,
+            datasets,
+            x_column=x_column,
+            y_column=y_column,
+            sigma_column=sigma_column,
         ),
-        encoding="utf-8",
-    )
+        indent=2,
+        allow_nan=False,
+    ).encode("utf-8")
+    import os as _os
+    import tempfile as _tempfile
+
+    fd, tmp_name = _tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with _os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            _os.fsync(handle.fileno())
+        _os.replace(tmp_name, target)
+    except BaseException:
+        Path(tmp_name).unlink(missing_ok=True)
+        raise
     return target
 
 
@@ -1069,12 +1083,15 @@ def rerun_manifest(
         roots = (run_dir, Path.cwd())
     else:
         roots = (run_dir, *(Path(root).resolve() for root in trusted_roots))
+    raw_bytes = manifest_file.read_bytes()
+    if len(raw_bytes) > 32 * 1024 * 1024:
+        raise ValueError("manifest too large to read safely")
     try:
-        payload = json.loads(
-            manifest_file.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs
-        )
+        payload = json.loads(raw_bytes.decode("utf-8"), object_pairs_hook=_unique_pairs)
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid manifest JSON: {exc}") from exc
+    except RecursionError as exc:
+        raise ValueError("manifest JSON is nested too deeply") from exc
     if not isinstance(payload, dict):
         raise ValueError("manifest must be a JSON object")
     cfg = payload.get("result")
@@ -1090,6 +1107,8 @@ def rerun_manifest(
     cfg = cast(dict[str, object], cfg)
     datasets: list[FitDataset] = []
     for input_item in input_items:
+        if not isinstance(input_item, dict):
+            raise ValueError("manifest inputs entries must be objects")
         source_path = cast(str | None, input_item.get("source_path"))
         x_column = cast(str | None, input_item.get("x_column"))
         y_column = cast(str | None, input_item.get("y_column"))
@@ -1100,7 +1119,8 @@ def rerun_manifest(
             source_path, run_dir, roots, allow_outside_run_dir=allow_outside_run_dir
         )
         loaded = load_csv_dataset(source, x_column, y_column, sigma_column)
-        datasets.append(replace(loaded, name=str(input_item.get("name") or loaded.name)))
+        safe_name = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", str(input_item.get("name") or loaded.name))
+        datasets.append(replace(loaded, name=safe_name))
 
     rerun = run_guided_fit(
         tuple(datasets),
@@ -1111,7 +1131,10 @@ def rerun_manifest(
     )
 
     details: list[str] = []
-    saved_versions = cast(dict[str, str], cfg.get("package_versions", {}))
+    saved_versions_raw = cfg.get("package_versions", {})
+    if not isinstance(saved_versions_raw, dict):
+        raise ValueError("manifest package_versions must be an object")
+    saved_versions = cast(dict[str, str], saved_versions_raw)
     for package, current_version in rerun.package_versions.items():
         saved_version = saved_versions.get(package)
         if saved_version is None:
@@ -1126,10 +1149,10 @@ def rerun_manifest(
         if package not in rerun.package_versions:
             details.append(f"runtime package no longer reported: {package} (saved {saved_version})")
 
-    previous_hashes = cast(
-        dict[str, str],
-        cfg.get("rerun_data_hashes", cfg["data_hashes"]),
-    )
+    previous_hashes_raw = cfg.get("rerun_data_hashes", cfg["data_hashes"])
+    if not isinstance(previous_hashes_raw, dict):
+        raise ValueError("manifest data hashes must be an object")
+    previous_hashes = cast(dict[str, str], previous_hashes_raw)
     runtime_keys = _dataset_keys(tuple(datasets))
     saved_keys = tuple(
         str(input_item.get("dataset_key") or runtime_key)
@@ -1143,6 +1166,10 @@ def rerun_manifest(
         if previous_digest != digest:
             details.append(f"input data changed: {saved_key}")
 
+    if not isinstance(cfg["datasets"], list) or not all(
+        isinstance(item, dict) for item in cfg["datasets"]
+    ):
+        raise ValueError("manifest datasets entries must be objects")
     saved_results = cast(list[dict[str, object]], cfg["datasets"])
     if len(saved_results) != len(rerun.datasets):
         details.append(f"dataset count changed: {len(saved_results)} -> {len(rerun.datasets)}")
@@ -1151,14 +1178,23 @@ def rerun_manifest(
             break
         previous = saved_results[index]
         key = saved_keys[index] if index < len(saved_keys) else runtime_keys[index]
-        old_rmse = float(cast(float, previous["rmse"]))
+        try:
+            old_rmse = float(cast(float, previous["rmse"]))
+        except (KeyError, TypeError, ValueError):
+            details.append(f"saved rmse missing or invalid for {key}")
+            continue
+        if not math.isfinite(old_rmse):
+            details.append(f"saved rmse is not finite for {key}")
+            continue
         rmse_change = abs(dataset_result.rmse - old_rmse) / max(abs(old_rmse), 1e-12)
 
         old_ci = np.asarray(
             cast(list[list[float]], previous["confidence_95"]),
             dtype=np.float64,
         )
-        if old_ci.shape != dataset_result.confidence_95.shape:
+        if not bool(np.all(np.isfinite(old_ci))):
+            details.append(f"saved confidence intervals are not finite for {key}")
+        elif old_ci.shape != dataset_result.confidence_95.shape:
             details.append(f"confidence interval shape changed for {key}")
         else:
             new_ci = dataset_result.confidence_95
@@ -1188,6 +1224,9 @@ def rerun_manifest(
         old_params = np.asarray(cast(list[float], previous["params"]), dtype=np.float64)
         if old_params.shape != dataset_result.params.shape:
             details.append(f"parameter shape changed for {key}")
+            continue
+        if not bool(np.all(np.isfinite(old_params))):
+            details.append(f"saved parameters are not finite for {key}")
             continue
         param_scale = max(float(np.linalg.norm(old_params)), 1e-12)
         param_change = float(np.linalg.norm(dataset_result.params - old_params)) / param_scale
@@ -1237,7 +1276,9 @@ def write_report(
     report_format: Literal["markdown", "html", "pdf"],
 ) -> Path:
     target_dir = Path(output_dir)
+    reject_link_components(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
+    reject_link_components(target_dir)
     lines = [
         "# Guided scientific fit report",
         "",

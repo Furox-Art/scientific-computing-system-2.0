@@ -27,7 +27,7 @@ current release is **5.5.2**, and PyPI has never published a 2.x version.
 PyPI and npm project names are fixed after publication, so the `-2.0` suffix stays
 even though the version has moved past it.
 
-**52 importable names, 508 public exports, 2,244 tests, 100% branch coverage, MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
+**52 importable names, 508 public exports, 2,244 tests, 100% branch coverage (GPU kernels omitted �?" they need CuPy/CUDA hardware unavailable in CI), MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
 
 ## Reproducibility drift is a result, not hidden state
 
@@ -70,7 +70,7 @@ operations.
 
 **npm (optional).** A same-named npm package is a **thin Node launcher shim** —
 five files, ~10 KB packed (~27 KB unpacked), no Python — that provides the `scs2` command and calls
-`python -m cds2.cli`; `npx scientific-computing-system-2.0` runs the same shim.
+`python -P -m cds2.cli` (`python` on Windows, `python3` elsewhere); `npx scientific-computing-system-2.0` runs the same shim.
 You still need the PyPI install, so most people can skip it:
 [docs/npm.md](https://furox-art.github.io/scientific-computing-system-2.0/npm/).
 

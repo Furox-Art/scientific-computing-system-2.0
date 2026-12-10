@@ -112,7 +112,8 @@ class HypothesisEngine:
         )
         if confidence >= self.minimum_confidence:
             self.generated.append(hypothesis)
-        return [hypothesis]
+            return [hypothesis]
+        return []
 
     def from_pairs(
         self,

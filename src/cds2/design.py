@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 
-from ._validation import require_integer
+from ._validation import finite_number, require_integer
 
 __all__ = [
     "DesignResult",
@@ -174,9 +174,14 @@ def central_composite(
     if not 2 <= n_factors <= 8:
         msg = "n_factors must lie between 2 and 8"
         raise ValueError(msg)
-    alpha_value = (
-        1.0 if face_centered else (alpha if alpha is not None else float((2**n_factors) ** 0.25))
-    )
+    if face_centered:
+        alpha_value = 1.0
+    elif alpha is not None:
+        alpha_value = finite_number(alpha, "alpha")
+        if alpha_value <= 0:
+            raise ValueError("alpha must be positive")
+    else:
+        alpha_value = float((2**n_factors) ** 0.25)
 
     cube = _base_two_level(n_factors).T
     star_rows: list[list[float]] = []

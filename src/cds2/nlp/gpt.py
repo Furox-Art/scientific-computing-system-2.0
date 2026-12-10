@@ -114,6 +114,7 @@ class TinyGPT:
         seed: int | None = None,
     ) -> list[int]:
         """Autoregressively extend ``prompt_tokens`` by sampling the logits."""
+        max_new_tokens = integer_at_least(max_new_tokens, "max_new_tokens", 0)
         temperature = finite_number(temperature, "temperature")
         if temperature <= 0:
             msg = "temperature must be positive"

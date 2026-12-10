@@ -592,7 +592,10 @@ def evaluate(expression: Expression, environment: dict[str, float]) -> float:
             values[id(node)] = float(values[id(node.left)] / values[id(node.right)])
         else:  # Power
             assert isinstance(node, Power)
-            values[id(node)] = float(values[id(node.left)] ** values[id(node.right)])
+            try:
+                values[id(node)] = float(values[id(node.left)] ** values[id(node.right)])
+            except (OverflowError, ZeroDivisionError) as exc:
+                raise ValueError("power result is not finite") from exc
     return values[id(expression)]
 
 

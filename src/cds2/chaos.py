@@ -96,6 +96,10 @@ def false_nearest_fraction(
     it far away relative to its current distance or relative to the attractor
     spread.
     """
+    rtol = finite_number(rtol, "rtol")
+    atol_factor = finite_number(atol_factor, "atol_factor")
+    if rtol < 0 or atol_factor < 0:
+        raise ValueError("rtol and atol_factor must be non-negative")
     current = delay_embed(signal, dimension=dimension, delay=delay).embedded
     nxt = delay_embed(signal, dimension=dimension + 1, delay=delay).embedded
     limit = min(current.shape[0], nxt.shape[0])
@@ -216,7 +220,7 @@ def correlation_dimension(
         high = max(float(np.percentile(positive, 95)), low * 10)
         grid = np.geomspace(low, high, num=12)
     else:
-        grid_values = sorted({float(r) for r in radii if r > 0})
+        grid_values = sorted({float(r) for r in finite_array(radii, "radii") if r > 0})
         grid = np.asarray(grid_values, dtype=float)
         if grid.size < 2:
             msg = "need at least two distinct positive radii"
@@ -261,6 +265,8 @@ def sample_entropy(
         raise ValueError(msg)
     if tolerance is None:
         tolerance = 0.2 * float(series.std())
+    else:
+        tolerance = finite_number(tolerance, "tolerance")
     if tolerance <= 0:
         msg = "tolerance must be positive"
         raise ValueError(msg)

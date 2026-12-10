@@ -98,7 +98,10 @@ class TestWorkflowGraphParsers:
     def test_runs_guard_matches_command_prefixes(self) -> None:
         text = "      - run: pytest --cov=cds2 --cov-fail-under=100\n"
         assert check_workflows._runs_guard(text, "pytest")
+        assert check_workflows._runs_guard(text, "pytest --cov")
         assert not check_workflows._runs_guard(text, "npm test")
+        collect_only = "      - run: pytest --collect-only -q\n"
+        assert not check_workflows._runs_guard(collect_only, "pytest --cov")
 
 
 class TestWorkflowAuditScript:

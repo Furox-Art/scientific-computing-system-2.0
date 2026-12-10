@@ -96,10 +96,32 @@ def _repo_root() -> Path:
     return _default_user_history_dir()
 
 
+def _resolve_git() -> str | None:
+    """Absolute git path from PATH, excluding cwd/repo-root plants.
+
+    Bare ``git`` resolves through the child cwd first on Windows, so a
+    planted ``git.exe`` in the workspace would shadow the real binary.
+    """
+    import shutil
+
+    cwd = Path.cwd().resolve()
+    root = _repo_root().resolve()
+    candidate = shutil.which("git")
+    if not candidate:
+        return None
+    resolved = Path(candidate).resolve()
+    if resolved.parent in (cwd, root):
+        return None
+    return str(resolved)
+
+
 def _git_commit() -> str:
+    git_exe = _resolve_git()
+    if git_exe is None:
+        return "unknown"
     try:
         out = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
+            [git_exe, "rev-parse", "--short", "HEAD"],
             cwd=_repo_root(),
             capture_output=True,
             text=True,
@@ -183,8 +205,13 @@ class BenchHistory:
         ``ratio``.
         """
         run_id = run_id or datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+        from cds2._validation import reject_link_components
+
+        reject_link_components(self.history_dir)
         self.history_dir.mkdir(parents=True, exist_ok=True)
+        reject_link_components(self.history_dir)
         path = self._run_path(run_id)
+        reject_link_components(path)
         env = {
             "python": platform.python_version(),
             "platform": platform.platform(),
@@ -199,8 +226,11 @@ class BenchHistory:
                 dataclasses.asdict(e) if isinstance(e, BenchEntry) else dict(e) for e in entries
             ],
         }
+        # Serialize before opening: a dumps failure must not leave an
+        # empty run file behind.
+        line = json.dumps(record) + "\n"
         with path.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(record) + "\n")
+            fh.write(line)
         return path
 
     def load_range(
@@ -228,8 +258,12 @@ class BenchHistory:
                         continue
                     try:
                         record = json.loads(line, object_pairs_hook=_unique_pairs)
-                    except json.JSONDecodeError:
-                        continue
+                    except json.JSONDecodeError as exc:
+                        raise ValueError(f"corrupt history record in {path}: {exc}") from exc
+                    except RecursionError as exc:
+                        raise ValueError(
+                            f"corrupt history record in {path}: nested too deeply"
+                        ) from exc
                     if not isinstance(record, dict):
                         raise ValueError(f"invalid history record in {path}")
                     ts = record.get("timestamp", "")
@@ -275,7 +309,13 @@ class BenchHistory:
             )
             return empty
         df: pd.DataFrame = pd.DataFrame(rows)
-        if "ratio" not in df.columns:
+        if {"ratio", "baseline_seconds", "cds2_seconds"} <= set(df.columns):
+            # Never trust a stored ratio: recompute from the timings so a
+            # forged/tampered ratio column cannot pass the regression gate.
+            baseline = pd.to_numeric(df["baseline_seconds"], errors="coerce")
+            cds2_seconds = pd.to_numeric(df["cds2_seconds"], errors="coerce")
+            df["ratio"] = cds2_seconds / baseline.where(baseline != 0)
+        elif "ratio" not in df.columns:
             df["ratio"] = df["cds2_seconds"] / df["baseline_seconds"]
         if "noise" in df.columns:
             df["noise"] = df["noise"].fillna(0.0)

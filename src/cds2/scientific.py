@@ -97,7 +97,7 @@ def kinetic_energy(mass: float, velocity: float) -> float:
     if mass < 0:
         msg = "mass cannot be negative"
         raise ValueError(msg)
-    return 0.5 * mass * velocity**2
+    return (0.5 * mass) * velocity * velocity
 
 
 def gravitational_force(mass_a: float, mass_b: float, distance: float) -> float:
@@ -108,7 +108,7 @@ def gravitational_force(mass_a: float, mass_b: float, distance: float) -> float:
     if distance <= 0:
         msg = "distance must be positive"
         raise ValueError(msg)
-    return CONSTANTS["G"] * mass_a * mass_b / distance**2
+    return ((CONSTANTS["G"] * mass_a) / distance) * mass_b / distance
 
 
 def coulomb_force(charge_a: float, charge_b: float, distance: float) -> float:
@@ -119,7 +119,9 @@ def coulomb_force(charge_a: float, charge_b: float, distance: float) -> float:
     if distance <= 0:
         msg = "distance must be positive"
         raise ValueError(msg)
-    return charge_a * charge_b / (4.0 * math.pi * CONSTANTS["epsilon_0"] * distance**2)
+    return ((charge_a / distance) * (charge_b / distance)) / (
+        4.0 * math.pi * CONSTANTS["epsilon_0"]
+    )
 
 
 def photon_energy(wavelength_m: float) -> float:
@@ -140,7 +142,7 @@ def de_broglie_wavelength(mass: float, velocity: float) -> float:
         raise ValueError(msg)
     if velocity == 0.0:
         raise ValueError("velocity must be non-zero")
-    return CONSTANTS["h"] / (mass * abs(velocity))
+    return (CONSTANTS["h"] / mass) / abs(velocity)
 
 
 def lorentz_factor(velocity: float) -> float:
@@ -164,8 +166,7 @@ def ideal_gas_pressure(moles: float, temperature_k: float, volume_m3: float) -> 
     if temperature_k <= 0:
         msg = "temperature must be positive"
         raise ValueError(msg)
-    molecule_count = moles * CONSTANTS["N_A"]
-    return molecule_count * CONSTANTS["k_B"] * temperature_k / volume_m3
+    return (((moles * CONSTANTS["k_B"]) * temperature_k) / volume_m3) * CONSTANTS["N_A"]
 
 
 def escape_velocity(mass_kg: float, radius_m: float) -> float:

@@ -194,9 +194,13 @@ def bathtub_curve(
     times = np.asarray(time_values, dtype=float)
     if not bool(np.all(np.isfinite(times))) or np.any(times < 0.0):
         raise ValueError("time values must be finite and non-negative")
-    hazard = (
-        intrinsic_rate
-        + early_rate * np.exp(-times / knee_early)
-        + wearout_rate * np.exp((times - knee_wearout) / knee_wearout)
+    wearout_exponent = (times - knee_wearout) / knee_wearout
+    wearout_term = (
+        np.zeros_like(times)
+        if wearout_rate == 0.0
+        else wearout_rate
+        * np.exp(np.clip(wearout_exponent, -745.0, 709.0))
+        * np.where(wearout_exponent > 709.0, np.inf, 1.0)
     )
+    hazard = intrinsic_rate + early_rate * np.exp(-times / knee_early) + wearout_term
     return np.asarray(hazard, dtype=float)

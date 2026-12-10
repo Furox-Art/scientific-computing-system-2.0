@@ -130,7 +130,11 @@ def cmd_plot(args: argparse.Namespace) -> int:
         return 1
     fig = plot_series(numbers, title=args.title or "cds2 plot")
     if args.file:
-        target = save_figure(fig, args.file)
+        try:
+            target = save_figure(fig, args.file)
+        except (OSError, ValueError) as exc:
+            print(f"error: could not save plot: {exc}", file=sys.stderr)
+            return 1
         print(f"saved     {target}")
     else:
         step = max(len(numbers) // 40, 1)
@@ -310,6 +314,9 @@ def cmd_guided_fit(args: argparse.Namespace) -> int:
             )
         )
 
+        # Prompt for the report format BEFORE writing any artifacts, so an
+        # EOF/abort here cannot leave a partial output set behind.
+        report_choice = _guided_report_choice(args.report)
         output_dir = Path(args.output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         plot_paths = plot_result(result, datasets, output_dir)
@@ -321,7 +328,6 @@ def cmd_guided_fit(args: argparse.Namespace) -> int:
             y_column=args.y,
             sigma_column=args.sigma,
         )
-        report_choice = _guided_report_choice(args.report)
         report_path = (
             None if report_choice == "none" else write_report(result, output_dir, report_choice)
         )
@@ -346,7 +352,7 @@ def cmd_guided_fit(args: argparse.Namespace) -> int:
             )
             print(f"next      consider {alternative.model}: {alternative.reason}")
         return 0
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, EOFError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
@@ -356,7 +362,7 @@ def cmd_guided_fit_rerun(args: argparse.Namespace) -> int:
 
     try:
         result = rerun_manifest(args.manifest, allow_outside_run_dir=args.allow_outside_run_dir)
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"model     {result.model}")

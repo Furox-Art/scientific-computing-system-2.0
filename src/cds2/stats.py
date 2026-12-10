@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import stats as sps
 
-from ._validation import finite_array
+from ._validation import finite_array, finite_number
 
 # Above this magnitude, raw moments overflow even though the statistics
 # themselves are representable; describe() switches to scaled moments.
@@ -120,7 +120,7 @@ def _validate_normal(mu: float, sigma: float) -> None:
 
 
 def _contingency_table(table: object) -> np.ndarray:
-    observed = np.asarray(table, dtype=float)
+    observed = finite_array(table, "table")
     if observed.ndim != 2:
         raise ValueError("table must be a 2-D contingency matrix")
     if min(observed.shape) < 2:
@@ -133,11 +133,9 @@ def _contingency_table(table: object) -> np.ndarray:
 
 
 def _matrix_observations(data: object) -> np.ndarray:
-    values = np.asarray(data, dtype=float)
+    values = finite_array(data, "data")
     if values.ndim != 2 or values.shape[0] < 2 or values.shape[1] < 1:
         raise ValueError("data must be a 2-D matrix with at least two observations")
-    if not bool(np.all(np.isfinite(values))):
-        raise ValueError("data must contain only finite values")
     return values
 
 
@@ -157,7 +155,9 @@ def describe(data: object) -> DescribeResult:
     std = scale * std_work if scaled else std_work
     skewness = m3 / m2**1.5 if m2 > 0.0 else 0.0
     kurtosis = m4 / (m2 * m2) - 3.0 if m2 > 0.0 else -3.0
-    q25, median, q75 = np.percentile(values, [25, 50, 75])
+    q25, median, q75 = (
+        float(v) * scale if scaled else float(v) for v in np.percentile(work, [25, 50, 75])
+    )
     return DescribeResult(
         n=int(n),
         mean=float(scale * center if scaled else center),
@@ -179,7 +179,8 @@ def t_test(sample: object, popmean: float = 0.0) -> TestResult:
     values = _as_1d(sample, min_size=2)
     if np.ptp(values) == 0.0:
         raise ValueError("t-test is undefined for a constant sample")
-    result = sps.ttest_1samp(values, popmean=popmean)
+    scale = max(float(np.max(np.abs(values))), abs(float(popmean)), 1.0)
+    result = sps.ttest_1samp(values / scale, popmean=float(popmean) / scale)
     return TestResult(float(result.statistic), float(result.pvalue))
 
 
@@ -189,7 +190,8 @@ def independent_t_test(a: object, b: object, equal_var: bool = True) -> TestResu
     group_b = _as_1d(b, min_size=2)
     if np.ptp(group_a) == 0.0 and np.ptp(group_b) == 0.0:
         raise ValueError("t-test is undefined when both samples are constant")
-    res = sps.ttest_ind(group_a, group_b, equal_var=equal_var)
+    scale = max(float(np.max(np.abs(group_a))), float(np.max(np.abs(group_b))), 1.0)
+    res = sps.ttest_ind(group_a / scale, group_b / scale, equal_var=equal_var)
     return TestResult(float(res.statistic), float(res.pvalue))
 
 
@@ -262,7 +264,9 @@ def pearson_correlation(x: object, y: object) -> CorrelationResult:
     a, b = _paired_arrays(x, y)
     if np.ptp(a) == 0.0 or np.ptp(b) == 0.0:
         raise ValueError("correlation is undefined for constant samples")
-    res = sps.pearsonr(a, b)
+    res = sps.pearsonr(
+        a / max(float(np.max(np.abs(a))), 1e-300), b / max(float(np.max(np.abs(b))), 1e-300)
+    )
     return CorrelationResult(r=float(res.statistic), p_value=float(res.pvalue))
 
 
@@ -295,15 +299,27 @@ def cohens_d(a: object, b: object) -> float:
     """Cohen's d standardized mean difference with pooled sample SD."""
     x, y = _as_1d(a, min_size=2), _as_1d(b, min_size=2)
     nx, ny = x.size, y.size
-    pooled_variance = ((nx - 1) * np.var(x, ddof=1) + (ny - 1) * np.var(y, ddof=1)) / (nx + ny - 2)
+    scale = max(
+        float(np.max(np.abs(x - np.mean(x)))),
+        float(np.max(np.abs(y - np.mean(y)))),
+        1e-300,
+    )
+    xs, ys = x / scale, y / scale
+    pooled_variance = ((nx - 1) * np.var(xs, ddof=1) + (ny - 1) * np.var(ys, ddof=1)) / (
+        nx + ny - 2
+    )
     if not np.isfinite(pooled_variance) or pooled_variance <= 0.0:
         raise ValueError("cohens_d is undefined when pooled variance is zero")
-    return float((np.mean(x) - np.mean(y)) / np.sqrt(pooled_variance))
+    return float((np.mean(xs) - np.mean(ys)) / np.sqrt(pooled_variance))
 
 
 def eta_squared_from_f(f_statistic: float, df1: int, df2: int) -> float:
     """Eta-squared effect size derived from a non-negative ANOVA F statistic."""
-    if not np.isfinite(f_statistic) or f_statistic < 0.0:
+    try:
+        f_statistic = finite_number(f_statistic, "f_statistic")
+    except TypeError as exc:
+        raise ValueError("f_statistic must be non-negative and finite") from exc
+    if f_statistic < 0.0:
         raise ValueError("f_statistic must be non-negative and finite")
     if df1 <= 0 or df2 <= 0:
         raise ValueError("df1 and df2 must be positive")
@@ -327,18 +343,22 @@ def percentile(data: object, q: float | list[float]) -> float | list[float]:
     q_array = np.asarray(q, dtype=float)
     if not bool(np.all(np.isfinite(q_array))) or np.any((q_array < 0.0) | (q_array > 100.0)):
         raise ValueError("q must contain values in [0, 100]")
+    scale = float(np.max(np.abs(values))) if values.size else 1.0
+    work = values / scale if scale > 0.0 else values
     if q_array.ndim == 0:
-        return float(np.percentile(values, float(q_array)))
-    return [float(v) for v in np.percentile(values, q_array)]
+        return float(np.percentile(work, float(q_array)) * scale)
+    return [float(v) * scale for v in np.percentile(work, q_array)]
 
 
 def z_scores(data: object) -> np.ndarray:
     """Standardize a sample to zero mean and unit sample standard deviation."""
     values = _as_1d(data, min_size=2)
-    sd = float(np.std(values, ddof=1))
-    if not np.isfinite(sd) or sd == 0.0:
+    scale = float(np.max(np.abs(values - np.mean(values)))) if values.size else 0.0
+    if scale == 0.0:
         raise ValueError("z_scores undefined for a constant sample")
-    return np.asarray((values - np.mean(values)) / sd)
+    work = values / scale
+    sd = float(np.std(work, ddof=1))
+    return np.asarray((work - np.mean(work)) / sd)
 
 
 def norm_pdf(x: float, mu: float = 0.0, sigma: float = 1.0) -> float:
@@ -452,9 +472,11 @@ def covariance_matrix(data: object) -> np.ndarray:
 def correlation_matrix(data: object) -> np.ndarray:
     """Pearson correlation matrix of non-constant column-variables."""
     values = _matrix_observations(data)
-    if np.any(np.std(values, axis=0) == 0.0):
+    col_scale = np.max(np.abs(values), axis=0)
+    work = values / np.where(col_scale > 0.0, col_scale, 1.0)
+    if np.any(np.std(work, axis=0) == 0.0):
         raise ValueError("correlation is undefined for constant variables")
-    return np.asarray(np.corrcoef(values, rowvar=False))
+    return np.asarray(np.corrcoef(work, rowvar=False))
 
 
 def multivariate_normal_logpdf(x: object, mean: object, cov: object) -> float:
@@ -486,7 +508,7 @@ def multivariate_normal_logpdf(x: object, mean: object, cov: object) -> float:
 
 
 def _p_value_array(p_values: object) -> np.ndarray:
-    arr = np.asarray(p_values, dtype=float)
+    arr = finite_array(p_values, "p_values")
     if arr.ndim != 1 or arr.size == 0:
         raise ValueError("p_values must be a non-empty 1-D sequence")
     if not bool(np.all(np.isfinite(arr))) or np.any((arr < 0.0) | (arr > 1.0)):
@@ -620,7 +642,7 @@ class StreamingStats:
     def variance(self) -> float:
         if self.count_value < 2:
             raise ValueError("variance needs at least two observations")
-        return self._scale * self._scale * (self._m2 / (self.count_value - 1))
+        return (self._m2 / (self.count_value - 1)) * self._scale * self._scale
 
     @property
     def standard_deviation(self) -> float:

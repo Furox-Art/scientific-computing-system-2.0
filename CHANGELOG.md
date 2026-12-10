@@ -1,3 +1,85 @@
+# Changelog
+
+All notable changes to **scientific-computing-system-2.0** will be documented in
+this file. Versions adhere to [Semantic Versioning](https://semver.org/);
+release sections are generated with git-cliff and hand-curated notes may follow them.
+
+## [Unreleased]
+
+Determinism:
+
+- Fix seeded spectral routines ignoring their seed: `spectral.fiedler_vector`
+  now accepts a seed, `spectral.spectral_cluster` and
+  `sparse.{largest,smallest}_eigenpairs` pass it to ARPACK as a fixed start
+  vector, and eigenvectors use a deterministic largest-component sign
+  convention. Fresh processes previously returned opposite eigenvector signs
+  and different cluster labels for the same seed.
+- Fix `cds2.sparse.one_norm_est` ignoring its seed; it now seeds scipy's
+  global-RNG estimator and restores the caller's NumPy RNG state.
+- Fix `cds2.sparse.smallest_eigenpairs` selecting the smallest-*magnitude*
+  eigenvalues although it documents algebraic ordering. On spectra with tied
+  magnitudes this also returned a different branch on different operating
+  systems. It now asks ARPACK for the algebraically smallest eigenpairs.
+- Fix PDF and SVG exports embedding wall-clock metadata: `viz.save_figure`,
+  `guided_fit.plot_result` and the PDF report now drop `CreationDate`/`Date`
+  and salt SVG ids, so repeated exports are byte-identical.
+- Extend the determinism workload and cross-process test to cover spectral,
+  eigenpair and one-norm outputs, which the previous workload never exercised.
+- The workload now also writes a PDF and an SVG through `viz.save_figure`, so
+  the matrix hashes the figure exports on every seed, thread, locale, timezone
+  and OS variant. Repeated exports were byte-identical within a host, but no
+  matrix run sampled the artifacts themselves; the cross-OS gate now checks
+  them too (SVG line endings are normalized, PDFs compare byte-for-byte).
+- Fix `cds2.montecarlo.parallel_mc_integrate` so a seeded estimate no longer
+  depends on the worker count or the CPU topology. The sample budget is split
+  into a fixed number of chunks seeded by their global index, and `workers`
+  now only controls how many chunks run in parallel; previously the same seed
+  produced a different number for every worker count, and the default count
+  varied with `os.cpu_count()`.
+- Add regression tests pinning identical results for explicit worker counts
+  1/3/8 and for the default CPU-derived worker count.
+- Fix `cds2.graph.pagerank` depending on the OpenMP thread count. The compiled
+  kernel summed the dangling-node ranks with an OpenMP reduction, whose
+  association order follows the thread count; that mass shifts every rank in
+  the vector, so the same graph produced different scores under
+  `OMP_NUM_THREADS=1`, `2`, `4` and `8`. The sum is now serial and
+  deterministic while the O(nnz) row loop stays parallel. A regression test
+  runs the kernel under `OMP_NUM_THREADS=1` and `4` and compares the rank
+  bytes, and the determinism workload now hashes `pagerank` scores on a graph
+  with 40 dangling nodes.
+- Extend the determinism workload to sample `cds2.ml.KMeans`; its compiled
+  Lloyd kernel carries the package's only other OpenMP loops, and no matrix
+  run exercised them. Labels, centers and inertia are hashed on every seed,
+  thread, locale, timezone and OS variant, and a regression test runs the
+  kernel under `OMP_NUM_THREADS=1` and `4` and compares the output bytes.
+
+Release integrity:
+
+- The publish workflow's PyPI metadata check now waits up to five minutes
+  (30 attempts, 10 s apart) instead of one minute, and no longer sleeps after
+  the final attempt. The sister repository's 2.2.20 upload was live while its
+  PyPI JSON entry still answered 404 after a 60 s budget; this gate carried
+  the same bound and could have reported the same completed release as failed.
+
+Boundary validation and final-hunt hardening:
+
+- Strict numeric boundary validation across the NumPy stack (`cds2._validation`):
+  finite/integer coercion helpers adopted by stats, solvers and IO.
+- The npm launcher runs `python -P -m cds2.cli` so a workspace-local `cds2`
+  package cannot shadow the installed one; benchmark provenance resolves an
+  absolute `git` outside the workspace; guided-fit and benchmark-history
+  writes refuse symlink/junction output components; stored benchmark
+  ratios are recomputed from timings instead of trusted.
+- Rerun stability checks treat non-finite saved metrics as changes instead
+  of silently passing; corrupt benchmark-history lines fail the load
+  instead of being skipped; deep/oversized JSON documents are clean
+  `ValueError`s at every loader.
+- Extreme-scale numerics: scaled accumulation in correlation, regression,
+  SVD, scalers, PCA, PageRank and quadrature paths so representable
+  results at 1e308/1e-200 scales no longer overflow to NaN/inf.
+- CLI guided-fit handles closed stdin (EOF) as a clean error and prompts
+  for the report format before writing any artifacts.
+
 ## [v5.5.2] - 2026-12-05
 
 - Maintenance release: version metadata only. No behaviour, API or dependency change; the npm launcher and the Python distribution stay in lockstep.
@@ -111,63 +193,6 @@ Release integrity and documentation:
 - Since 5.4.4: CodeQL analysis was added for Python and JavaScript/TypeScript
   and its alert findings were resolved; CI now verifies published releases
   from PyPI metadata without downloading distributions.
-
-## [Unreleased]
-
-Determinism:
-
-- Fix seeded spectral routines ignoring their seed: `spectral.fiedler_vector`
-  now accepts a seed, `spectral.spectral_cluster` and
-  `sparse.{largest,smallest}_eigenpairs` pass it to ARPACK as a fixed start
-  vector, and eigenvectors use a deterministic largest-component sign
-  convention. Fresh processes previously returned opposite eigenvector signs
-  and different cluster labels for the same seed.
-- Fix `cds2.sparse.one_norm_est` ignoring its seed; it now seeds scipy's
-  global-RNG estimator and restores the caller's NumPy RNG state.
-- Fix `cds2.sparse.smallest_eigenpairs` selecting the smallest-*magnitude*
-  eigenvalues although it documents algebraic ordering. On spectra with tied
-  magnitudes this also returned a different branch on different operating
-  systems. It now asks ARPACK for the algebraically smallest eigenpairs.
-- Fix PDF and SVG exports embedding wall-clock metadata: `viz.save_figure`,
-  `guided_fit.plot_result` and the PDF report now drop `CreationDate`/`Date`
-  and salt SVG ids, so repeated exports are byte-identical.
-- Extend the determinism workload and cross-process test to cover spectral,
-  eigenpair and one-norm outputs, which the previous workload never exercised.
-- The workload now also writes a PDF and an SVG through `viz.save_figure`, so
-  the matrix hashes the figure exports on every seed, thread, locale, timezone
-  and OS variant. Repeated exports were byte-identical within a host, but no
-  matrix run sampled the artifacts themselves; the cross-OS gate now checks
-  them too (SVG line endings are normalized, PDFs compare byte-for-byte).
-- Fix `cds2.montecarlo.parallel_mc_integrate` so a seeded estimate no longer
-  depends on the worker count or the CPU topology. The sample budget is split
-  into a fixed number of chunks seeded by their global index, and `workers`
-  now only controls how many chunks run in parallel; previously the same seed
-  produced a different number for every worker count, and the default count
-  varied with `os.cpu_count()`.
-- Add regression tests pinning identical results for explicit worker counts
-  1/3/8 and for the default CPU-derived worker count.
-- Fix `cds2.graph.pagerank` depending on the OpenMP thread count. The compiled
-  kernel summed the dangling-node ranks with an OpenMP reduction, whose
-  association order follows the thread count; that mass shifts every rank in
-  the vector, so the same graph produced different scores under
-  `OMP_NUM_THREADS=1`, `2`, `4` and `8`. The sum is now serial and
-  deterministic while the O(nnz) row loop stays parallel. A regression test
-  runs the kernel under `OMP_NUM_THREADS=1` and `4` and compares the rank
-  bytes, and the determinism workload now hashes `pagerank` scores on a graph
-  with 40 dangling nodes.
-- Extend the determinism workload to sample `cds2.ml.KMeans`; its compiled
-  Lloyd kernel carries the package's only other OpenMP loops, and no matrix
-  run exercised them. Labels, centers and inertia are hashed on every seed,
-  thread, locale, timezone and OS variant, and a regression test runs the
-  kernel under `OMP_NUM_THREADS=1` and `4` and compares the output bytes.
-
-Release integrity:
-
-- The publish workflow's PyPI metadata check now waits up to five minutes
-  (30 attempts, 10 s apart) instead of one minute, and no longer sleeps after
-  the final attempt. The sister repository's 2.2.20 upload was live while its
-  PyPI JSON entry still answered 404 after a 60 s budget; this gate carried
-  the same bound and could have reported the same completed release as failed.
 
 ## [v5.4.4] - 2026-10-15
 
@@ -996,12 +1021,6 @@ GIL released during all hot loops, plus an industrial computing guide.
   rejects the kernel loop shapes; Apple clang needs external libomp).
 - Sparse iterative results gained residual_norm diagnostics earlier this
   cycle are now exercised on every solver in the test suite.
-# Changelog
-
-All notable changes to **scientific-computing-system-2.0** will be documented in
-this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
-and the project adheres to [Semantic Versioning](https://semver.org/).
-
 ## [v3.1.0] - 2026-08-22
 
 Industrial-tier release: preconditioned sparse solvers at six-figure scale,

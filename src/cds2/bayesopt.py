@@ -39,7 +39,9 @@ def _rbf_kernel(
 
 
 def _prepare_bounds(bounds: object) -> FloatArray:
-    arr = np.asarray(bounds, dtype=float)
+    from cds2._validation import finite_array
+
+    arr = finite_array(bounds, "bounds")
     if arr.ndim != 2 or arr.shape[1] != 2:
         msg = "bounds must be a sequence of (low, high) pairs"  # pragma: no cover
         raise ValueError(msg)  # pragma: no cover

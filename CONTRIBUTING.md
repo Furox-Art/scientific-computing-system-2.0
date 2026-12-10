@@ -17,10 +17,21 @@ pre-commit install          # optional: ruff + hygiene on every commit
 | Gate | Command | Requirement |
 |---|---|---|
 | Tests | `pytest` | all pass |
-| Coverage | `pytest --cov=cds2 --cov-fail-under=100` | **100% blended coverage** |
+| Coverage | `pytest --cov=cds2 --cov-fail-under=100` | **100% blended coverage** (GPU kernels omitted) |
 | Types | `mypy` | zero errors, strict mode |
 | Lint | `ruff check .` | clean |
 | Format | `ruff format --check .` | clean |
+| Property tests | `tests.yml` property-tests job | pass |
+| Fuzzing | `tests.yml` fuzz job | pass |
+| Examples smoke | `tests.yml` examples-smoke job | pass |
+| Provenance/consistency audits | `tests.yml` provenance-claims + consistency-audit jobs | pass |
+| npm contract | `tests.yml` npm-validate job + `scripts/check-npm-publish-contract.mjs` | pass |
+| sdist/native + reproducible build | `tests.yml` sdist-native + reproducible-build jobs | pass |
+| Regression gate | `tests.yml` regression job + `prof/gates.py` | pass |
+| Package matrix | `tests.yml` package job | pass |
+| Determinism matrix | `determinism-matrix.yml` | byte-identical across seeds/threads/OS |
+| Docs build | `mkdocs build --strict` (`docs.yml`) | clean |
+| CodeQL | `codeql.yml` | no alerts |
 
 A pull request that drops coverage below 100% will fail the gate; tests must
 exercise both success and error paths of any new code.

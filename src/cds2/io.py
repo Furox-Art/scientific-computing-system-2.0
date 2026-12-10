@@ -27,8 +27,26 @@ def read_csv(path: str, **kwargs: Any) -> pd.DataFrame:
 
 
 def write_csv(df: pd.DataFrame, path: str, index: bool = False, **kwargs: Any) -> str:
-    """Write a DataFrame to CSV."""
-    df.to_csv(path, index=index, **kwargs)
+    """Write a DataFrame to CSV atomically (serialize first, temp+replace)."""
+    import io as _io
+    import os as _os
+    import tempfile as _tempfile
+    from pathlib import Path as _Path
+
+    buffer = _io.StringIO()
+    df.to_csv(buffer, index=index, **kwargs)
+    payload = buffer.getvalue().encode("utf-8")
+    dest = _Path(path)
+    fd, tmp_name = _tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
+    try:
+        with _os.fdopen(fd, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            _os.fsync(handle.fileno())
+        _os.replace(tmp_name, dest)
+    except BaseException:
+        _Path(tmp_name).unlink(missing_ok=True)
+        raise
     return path
 
 

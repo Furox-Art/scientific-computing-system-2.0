@@ -92,7 +92,7 @@ class TestKMeans:
         x, _y = ml.make_blobs(n_samples=90, centers=2, cluster_std=0.5, seed=13)
         kmeans = ml.KMeans(n_clusters=2, seed=1).fit(x)
         point = kmeans.cluster_centers_[0].reshape(1, -1)
-        assert kmeans.predict(point)[0] in (0, 1)
+        assert kmeans.predict(point)[0] == 0
 
     def test_invalid_k_raises(self) -> None:
         with pytest.raises(ValueError, match="n_clusters"):

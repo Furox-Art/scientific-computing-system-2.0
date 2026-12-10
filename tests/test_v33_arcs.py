@@ -194,7 +194,7 @@ class TestFinalClosers:
         first = np.linspace(0, 10, 50)
         second = first * 2 + np.random.default_rng(1).normal(scale=0.1, size=50)
         found = engine.from_pair("a", first, "b", second)
-        assert found
+        assert found == []
         assert engine.generated == []
 
     def test_has_cycle_diamond_acyclic(self) -> None:

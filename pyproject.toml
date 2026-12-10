@@ -76,6 +76,7 @@ dev = [
     "pytest-cov",
     "ruff>=0.4",
     "mypy>=1.10",
+    "pre-commit>=3.5",
     # Independent oracle for tests/test_graph_oracles.py. Dev-only: cds2 never
     # imports networkx at runtime, it is used purely to check pagerank and
     # betweenness against a second implementation on weighted graphs.
@@ -163,6 +164,7 @@ testpaths = ["tests"]
 python_files = "test_*.py"
 pythonpath = ["src", "."]
 addopts = ["--strict-markers", "--strict-config"]
+xfail_strict = true
 markers = [
     "regression: benchmark regression gate (requires --regression)",
     "property: property-based test (hypothesis)",

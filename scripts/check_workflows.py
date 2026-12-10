@@ -62,7 +62,7 @@ PUBLISH_ACTIONS = {"pypa/gh-action-pypi-publish": "pypi"}
 PUBLISH_COMMANDS = {"npm publish": "npm"}
 
 # The guard each registry's publisher must run before uploading anything.
-REGISTRY_GUARDS = {"pypi": "pytest", "npm": "npm test"}
+REGISTRY_GUARDS = {"pypi": "pytest --cov", "npm": "npm test"}
 
 DISPATCH_RE = re.compile(r"gh workflow run ([A-Za-z0-9_.\-]+\.yml)")
 USES_RE = re.compile(r"^\s*uses:\s*([A-Za-z0-9_.\-/]+)@", re.MULTILINE)
@@ -184,9 +184,23 @@ def _registries(text: str) -> set[str]:
 
 
 def _runs_guard(text: str, guard: str) -> bool:
-    """True when the workflow executes *guard* as a command."""
+    """True when the workflow executes *guard* as a command.
+
+    The first guard word must be the command; remaining guard words must
+    appear as (possibly ``--flag=value``) argument tokens, so
+    ``pytest --collect-only`` does not satisfy a ``pytest --cov`` guard.
+    """
     wanted = guard.split()
-    return any(command.split()[: len(wanted)] == wanted for command in _run_commands(text))
+    for command in _run_commands(text):
+        tokens = command.split()
+        if not tokens or tokens[0] != wanted[0]:
+            continue
+        if all(
+            any(token == word or token.startswith(word + "=") for token in tokens[1:])
+            for word in wanted[1:]
+        ):
+            return True
+    return False
 
 
 def _block(lines: list[str], header: str, indent: str) -> list[str]:

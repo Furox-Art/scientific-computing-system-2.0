@@ -49,7 +49,7 @@ def _as_series(values: Sequence[float] | FloatArray) -> FloatArray:
 def _subgroups(
     samples: Sequence[Sequence[float]] | FloatArray, subgroup_size: int | None
 ) -> FloatArray:
-    array = np.asarray(samples, dtype=float)
+    array = finite_array(samples, "samples")
     if array.ndim == 2:
         if subgroup_size is not None:
             msg = "subgroup_size cannot be combined with 2-D input"
@@ -153,9 +153,11 @@ def cusum_chart(
 ) -> ControlChartResult:
     """Two-sided CUSUM chart returning the net upper-minus-lower cumulative sum."""
     series = _as_series(values)
-    mu_0 = float(np.mean(series)) if target is None else target
+    mu_0 = float(np.mean(series)) if target is None else finite_number(target, "target")
     if sigma is None:
         sigma = float(series.std(ddof=1))
+    else:
+        sigma = finite_number(sigma, "sigma")
     if sigma <= 0:
         msg = "sigma must be positive"
         raise ValueError(msg)

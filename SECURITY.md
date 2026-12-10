@@ -82,7 +82,7 @@ Full detail, including how to reproduce every check:
 ## npm launcher shim
 
 The npm package `scientific-computing-system-2.0` is a Node launcher shim that
-spawns `python -m cds2.cli`; it contains no Python and does not vendor the
+spawns `python -P -m cds2.cli` (`python` on Windows, `python3` elsewhere); it contains no Python and does not vendor the
 scientific stack. It executes whatever `python` resolves to on your `PATH`, so it
 grants no privilege beyond the interpreter you already trust. One npm version
 is unusable and cannot be repaired, because npm versions are immutable: the
@@ -96,8 +96,12 @@ Please report security issues privately via
 rather than public issues. You will receive a response within a week.
 
 The attack surface is intentionally small: cds2 runs locally on NumPy arrays,
-reads only the files you pass it, and makes no network calls. The one
-exception to "no subprocesses" is benchmark provenance: `cds2.prof.history`
-runs `git rev-parse --short HEAD` with a fixed argument vector (no shell) to
-stamp the commit into benchmark history, and falls back to `"unknown"` when
-git is unavailable.
+reads only the files you pass it, and makes no network calls. Subprocess use
+is limited to two documented paths: benchmark provenance (`cds2.prof.history`
+runs an absolute-resolved `git rev-parse --short HEAD` with a fixed argument
+vector, no shell, falling back to `"unknown"` when git is unavailable) and
+user-requested parallel Monte Carlo (`parallel_mc_integrate` spawns a bounded
+`ProcessPoolExecutor` whose workers receive the caller's own callable �?" run
+it only with callables you wrote). The npm launcher spawns
+`python -P -m cds2.cli` (`python` on Windows, `python3` elsewhere) so a
+workspace-local `cds2` package cannot shadow the installed one.

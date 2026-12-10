@@ -2,7 +2,9 @@ const { spawn } = require("child_process");
 
 function runSCS2(args) {
   const python = process.platform === "win32" ? "python" : "python3";
-  const proc = spawn(python, ["-m", "cds2.cli", ...args], {
+  // -P (safe_path, Python 3.11+): keep the caller's cwd off sys.path so a
+  // workspace-local cds2 package cannot shadow the installed one.
+  const proc = spawn(python, ["-P", "-m", "cds2.cli", ...args], {
     stdio: "inherit",
   });
   proc.on("error", (error) => {

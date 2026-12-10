@@ -36,7 +36,7 @@ _SUPPORTED_STRATEGIES = (
 
 def _as_matrix(matrix: object) -> FloatArray:
     """Convert input to a validated non-empty 2-D float payoff matrix."""
-    converted = np.asarray(matrix, dtype=float)
+    converted = finite_array(matrix, "matrix")
     if converted.ndim != 2 or converted.size == 0:
         msg = "payoff matrix must be non-empty and 2-D"
         raise ValueError(msg)
@@ -219,6 +219,9 @@ def play_iterated_pd(
     seed: int | None = None,
 ) -> PDResult:
     """Play the iterated prisoner's dilemma between two built-in strategies."""
+    rounds = require_integer(rounds, "rounds")
+    if rounds < 0:
+        raise ValueError("rounds must be non-negative")
     for strategy in (strategy_a, strategy_b):
         if strategy not in _SUPPORTED_STRATEGIES:
             msg = (

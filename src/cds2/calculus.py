@@ -146,7 +146,10 @@ def hessian(
         if step <= 0:
             raise ValueError("step must be positive")
     n = point.size
-    steps = np.full(n, step if step is not None else float(np.finfo(float).eps) ** (1.0 / 4.0))
+    if step is not None:
+        steps = np.full(n, step)
+    else:
+        steps = np.array([_adaptive_step(float(abs(point[j])), order=2) for j in range(n)])
     f0 = float(f(point.copy()))
     diagonal = np.empty(n)
     forward = np.empty((n, n))

@@ -73,7 +73,11 @@ class Value:
         if isinstance(exponent, Value):
             raise TypeError("Value supports only constant exponents")
         exponent = finite_number(exponent, "exponent")
-        result = Value(self.data**exponent, (self,), f"**{exponent}")
+        try:
+            result_data = self.data**exponent
+        except (OverflowError, ZeroDivisionError) as exc:
+            raise ValueError("power result is not finite") from exc
+        result = Value(result_data, (self,), f"**{exponent}")
 
         def propagate() -> None:
             self.grad += exponent * self.data ** (exponent - 1.0) * result.grad
@@ -82,7 +86,11 @@ class Value:
         return result
 
     def exp(self) -> Value:
-        result = Value(math.exp(self.data), (self,), "exp")
+        try:
+            exp_data = math.exp(self.data)
+        except OverflowError as exc:
+            raise ValueError("exp result is not finite") from exc
+        result = Value(exp_data, (self,), "exp")
 
         def propagate() -> None:
             self.grad += result.data * result.grad

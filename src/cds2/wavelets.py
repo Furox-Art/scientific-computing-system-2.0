@@ -41,8 +41,8 @@ def haar_dwt(
         raise ValueError(msg)
     pairs = series.reshape(-1, 2)
     scale = np.sqrt(2.0) if normalize else 2.0
-    approx = np.asarray((pairs[:, 0] + pairs[:, 1]) / scale)
-    detail = np.asarray((pairs[:, 0] - pairs[:, 1]) / scale)
+    approx = np.asarray(pairs[:, 0] / scale + pairs[:, 1] / scale)
+    detail = np.asarray(pairs[:, 0] / scale - pairs[:, 1] / scale)
     return approx, detail
 
 
@@ -52,8 +52,8 @@ def haar_idwt(
     normalize: bool = True,
 ) -> FloatArray:
     """Single-level Haar inverse transform restoring the paired samples."""
-    averages = np.asarray(approx, dtype=float)
-    differences = np.asarray(detail, dtype=float)
+    averages = finite_array(approx, "approx")
+    differences = finite_array(detail, "detail")
     if averages.ndim != 1 or differences.ndim != 1 or averages.size < 1 or differences.size < 1:
         msg = "approximation and detail must be non-empty 1-D sequences"
         raise ValueError(msg)
@@ -62,8 +62,8 @@ def haar_idwt(
         raise ValueError(msg)
     scale = np.sqrt(2.0) if normalize else 1.0
     restored = np.empty(averages.size * 2, dtype=float)
-    restored[0::2] = (averages + differences) / scale
-    restored[1::2] = (averages - differences) / scale
+    restored[0::2] = averages / scale + differences / scale
+    restored[1::2] = averages / scale - differences / scale
     return restored
 
 

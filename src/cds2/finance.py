@@ -32,7 +32,10 @@ ArrayLike = Sequence[float] | FloatArray
 
 def _as_prices(values: ArrayLike) -> FloatArray:
     """Validate and coerce a price series to a positive finite 1-D float array."""
-    prices: FloatArray = np.asarray(values, dtype=np.float64)
+    try:
+        prices: FloatArray = finite_array(values, "prices")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("prices must be positive finite numbers") from exc
     if (
         prices.ndim != 1
         or prices.size < 2
@@ -92,7 +95,8 @@ def annualized_volatility(returns: ArrayLike, periods_per_year: int = 252) -> fl
     values = finite_array(returns, "returns")
     if values.size < 2:
         raise ValueError("annualized volatility requires at least two returns")
-    return float(np.std(values, ddof=1) * np.sqrt(periods_per_year))
+    scale = float(np.max(np.abs(values - np.mean(values)))) or 1.0
+    return float(np.std(values / scale, ddof=1) * np.sqrt(periods_per_year) * scale)
 
 
 def sharpe_ratio(
@@ -107,7 +111,10 @@ def sharpe_ratio(
     if values.size < 2:
         raise ValueError("sharpe ratio requires at least two returns")
     excess = values - risk_free_annual / periods_per_year
-    return float(np.mean(excess) / np.std(values, ddof=1) * np.sqrt(periods_per_year))
+    scale = float(np.max(np.abs(values))) or 1.0
+    return float(
+        np.mean(excess / scale) / np.std(values / scale, ddof=1) * np.sqrt(periods_per_year)
+    )
 
 
 def sortino_ratio(

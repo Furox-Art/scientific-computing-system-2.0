@@ -85,6 +85,10 @@ def solve_bvp(
 
 def quad(func: Callable[[float], float], a: float, b: float) -> QuadResult:
     """Adaptive definite integral of a scalar function over [a, b]."""
+    from cds2._validation import finite_number
+
+    a = finite_number(a, "a")
+    b = finite_number(b, "b")
     value, error = spi.quad(func, a, b)
     return QuadResult(value=value, error=error)
 
@@ -158,7 +162,15 @@ def solve_ivp(
 
 def trapezoid(y: Sequence[float], x: Sequence[float] | None = None, dx: float = 1.0) -> float:
     """Composite trapezoidal integral of sampled values."""
-    return float(spi.trapezoid(np.asarray(y, dtype=float), x=x, dx=dx))
+    from cds2._validation import finite_array, finite_number
+
+    return float(
+        spi.trapezoid(
+            finite_array(y, "y"),
+            x=finite_array(x, "x") if x is not None else None,
+            dx=finite_number(dx, "dx"),
+        )
+    )
 
 
 def cumulative_trapezoid(
@@ -167,10 +179,25 @@ def cumulative_trapezoid(
     dx: float = 1.0,
 ) -> np.ndarray:
     """Running trapezoidal integral, returned with the same length as ``y``."""
-    values = spi.cumulative_trapezoid(np.asarray(y, dtype=float), x=x, dx=dx, initial=0.0)
+    from cds2._validation import finite_array, finite_number
+
+    values = spi.cumulative_trapezoid(
+        finite_array(y, "y"),
+        x=finite_array(x, "x") if x is not None else None,
+        dx=finite_number(dx, "dx"),
+        initial=0.0,
+    )
     return np.asarray(values)
 
 
 def simpson(y: Sequence[float], x: Sequence[float] | None = None, dx: float = 1.0) -> float:
     """Composite Simpson-rule integral of sampled values."""
-    return float(spi.simpson(np.asarray(y, dtype=float), x=x, dx=dx))
+    from cds2._validation import finite_array, finite_number
+
+    return float(
+        spi.simpson(
+            finite_array(y, "y"),
+            x=finite_array(x, "x") if x is not None else None,
+            dx=finite_number(dx, "dx"),
+        )
+    )

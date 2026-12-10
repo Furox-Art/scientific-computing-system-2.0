@@ -228,8 +228,13 @@ def pagerank(
     if n == 0:
         return np.zeros(0, dtype=float)
     source_nodes = coo.row.astype(np.int64, copy=False)
-    out_degree = np.bincount(source_nodes, weights=weights, minlength=n).astype(float)
-    normalized = weights / np.where(out_degree == 0.0, 1.0, out_degree)[source_nodes]
+    # Per-source max-weight scaling: raw out-degree sums overflow to inf
+    # for 1e308-scale weights, collapsing every edge to 0.
+    row_max = np.zeros(n, dtype=float)
+    np.maximum.at(row_max, source_nodes, weights)
+    scaled_weights = weights / np.where(row_max == 0.0, 1.0, row_max)[source_nodes]
+    out_degree = np.bincount(source_nodes, weights=scaled_weights, minlength=n).astype(float)
+    normalized = scaled_weights / np.where(out_degree == 0.0, 1.0, out_degree)[source_nodes]
     order = np.argsort(coo.col, kind="stable")
     sorted_targets = coo.col[order]
     follow_indices = np.ascontiguousarray(source_nodes[order], dtype=np.int64)

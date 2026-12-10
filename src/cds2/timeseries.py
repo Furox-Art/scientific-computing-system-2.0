@@ -108,9 +108,11 @@ def acf(x: object, nlags: int = 20) -> np.ndarray:
         msg = "nlags must be between 0 and n-1"
         raise ValueError(msg)
     centered = values - values.mean()
-    denominator = float((centered**2).sum())
-    if denominator == 0.0:
+    scale = float(np.max(np.abs(centered))) if centered.size else 0.0
+    if scale == 0.0:
         return np.concatenate([[1.0], np.zeros(nlags)])
+    centered = centered / scale
+    denominator = float((centered * centered).sum())
     corr = np.correlate(centered, centered, mode="full")[n - 1 :] / denominator
     return np.asarray(corr[: nlags + 1])
 
