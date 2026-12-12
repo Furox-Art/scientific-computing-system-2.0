@@ -114,17 +114,17 @@ class TestSubstituteAndEvaluateArcs:
 
 
 class TestNewtonArcs:
-    def test_zero_division_becomes_infinite_residual(self) -> None:
+    def test_zero_division_does_not_silently_diverge(self) -> None:
         x = symbol("x")
         model = MathModel.from_formula(x / (x - 2.0), Constant(0.0))
-        solution = model.solve_equation("x", target_value=0.0, known={}, initial_guess=4.0)
-        assert np.isfinite(solution)
+        with pytest.raises(RuntimeError, match="did not converge"):
+            model.solve_equation("x", target_value=0.0, known={}, initial_guess=4.0)
 
     def test_no_convergence_exhausts_epochs(self) -> None:
         x = symbol("x")
         model = MathModel.from_formula(x**2, Constant(-1.0))
-        solution = model.solve_equation("x", target_value=0.0, known={}, initial_guess=0.1)
-        assert isinstance(solution, float)
+        with pytest.raises(RuntimeError, match="did not converge"):
+            model.solve_equation("x", target_value=0.0, known={}, initial_guess=0.1)
 
 
 class TestHypothesisArcs:
@@ -223,8 +223,8 @@ class TestFinalClosers:
     def test_newton_zero_division_residual(self) -> None:
         x = symbol("x")
         model = MathModel.from_formula(Constant(1.0) / x, Constant(0.0))
-        solution = model.solve_equation("x", target_value=0.0, known={}, initial_guess=0.0)
-        assert isinstance(solution, float)
+        with pytest.raises(RuntimeError):
+            model.solve_equation("x", target_value=0.0, known={}, initial_guess=0.0)
 
     def test_autograd_right_multiply_and_repr(self) -> None:
         x = Value(3.0)

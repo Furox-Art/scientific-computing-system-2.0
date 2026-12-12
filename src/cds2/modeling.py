@@ -667,6 +667,13 @@ class MathModel:
                 guess = next_guess
                 break
             guess = next_guess
+        if not math.isfinite(guess):
+            raise RuntimeError("solve_equation did not converge to a finite value")
+        residual = root_function(guess) - target_value
+        if not math.isfinite(residual) or abs(residual) > 1e-6 * max(1.0, abs(target_value)):
+            raise RuntimeError(
+                f"solve_equation did not converge: residual={residual!r} at x={guess!r}"
+            )
         return float(guess)
 
     def fit_parameters(

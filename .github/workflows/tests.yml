@@ -239,7 +239,7 @@ jobs:
   # for the live probes, so this job passes no flag at all: the comparison is
   # the default and nothing has to remember to switch it on. That comparison
   # deliberately lives here and not in pytest: the unit suite must stay
-  # hermetic, and 408 PyPI file probes plus 13 npm version probes would
+  # hermetic, and 398 PyPI file probes plus 13 npm version probes would
   # otherwise turn a registry outage into a red suite on a correct tree. This
   # job runs on every push to main and every pull request, so the snapshot
   # still cannot drift away from reality unnoticed.
