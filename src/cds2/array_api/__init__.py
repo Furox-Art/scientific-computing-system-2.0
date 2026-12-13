@@ -1,8 +1,10 @@
 """cds2.array_api — NumPy Array API 2023.12 compliant namespace.
 
 This submodule exposes a subset of cds2 functionality through the
-`Array API standard <https://data-apis.org/array-api/latest/>`_ so that the
-same code works with NumPy, CuPy, or any other array-API-compliant library.
+`Array API standard <https://data-apis.org/array-api/latest/>`_.
+Every function here delegates to NumPy (the CPU backend); requesting a
+non-CPU ``device`` raises ``NotImplementedError`` instead of being
+silently ignored.
 
 Usage::
 
@@ -71,6 +73,10 @@ class SimpleNamespace:
 
 def asarray(obj: Any, dtype: Any = None, device: Any = None) -> Any:
     """Coerce ``obj`` to an array using the active library."""
+    if device is not None and str(device) != "cpu":
+        raise NotImplementedError(
+            f"cds2 array_api only supports the CPU (NumPy) backend; device={device!r} is not supported"
+        )
     import numpy as _np  # noqa: PLC0415
 
     return _np.asarray(obj, dtype=dtype)

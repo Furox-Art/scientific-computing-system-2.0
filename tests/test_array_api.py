@@ -15,6 +15,15 @@ class TestReductions:
         assert array_api.min(x) == 1.0
         assert array_api.max(x) == 3.0
 
+    def test_asarray_device_restrictions(self) -> None:
+        assert list(array_api.asarray([1.0], device="cpu")) == [1.0]
+        try:
+            array_api.asarray([1.0], device="cuda:0")
+        except NotImplementedError as exc:
+            assert "only supports the CPU" in str(exc)
+        else:
+            raise AssertionError("non-CPU device must raise NotImplementedError")
+
     def test_axis_reduction(self) -> None:
         x = array_api.asarray([[1.0, 2.0], [3.0, 4.0]])
         assert list(array_api.sum(x, axis=0)) == [4.0, 6.0]
