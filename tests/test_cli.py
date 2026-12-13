@@ -1,9 +1,10 @@
 """Tests for the cds2 command-line interface."""
 
+import importlib.util
 import re
-import runpy
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -23,10 +24,18 @@ class TestModuleEntryPoint:
         self, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # Executed in-process so `src/cds2/__main__.py` is measured by coverage;
-        # a subprocess would run it in a separate interpreter.
+        # a subprocess would run it in a separate interpreter. Loaded by path
+        # (not runpy) because pytest's assertion-rewriting finder has no
+        # get_code, which runpy's module lookup trips over in CI.
+        import cds2
+
+        main_path = Path(cds2.__file__).parent / "__main__.py"
+        spec = importlib.util.spec_from_file_location("cds2.__main__", main_path)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
         monkeypatch.setattr(sys, "argv", ["cds2", "info"])
         with pytest.raises(SystemExit) as excinfo:
-            runpy.run_module("cds2", run_name="__main__")
+            spec.loader.exec_module(module)
         assert excinfo.value.code == 0
         assert "cds2" in capsys.readouterr().out
 

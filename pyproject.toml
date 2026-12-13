@@ -121,9 +121,6 @@ all = [
 [project.scripts]
 cds2 = "cds2.cli:main"
 
-[project.entry-points.pytest11]
-regression = "cds2.prof.gates"
-
 [project.urls]
 Homepage = "https://github.com/Furox-Art/scientific-computing-system-2.0"
 Repository = "https://github.com/Furox-Art/scientific-computing-system-2.0"
