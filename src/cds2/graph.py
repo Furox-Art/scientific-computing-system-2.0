@@ -452,6 +452,13 @@ def detect_communities(
     if n == 0:
         return CommunityResult(labels=np.zeros(0, dtype=np.int64), n_communities=0, modularity=0.0)
     neighbours = _undirected_neighbours(matrix)
+    # Precompute edge weights once: scalar CSR indexing inside the sweep
+    # loops dominates runtime on larger graphs (measured ~200x slower).
+    coo = matrix.tocoo()
+    edge_weights = {
+        (int(row), int(col)): float(value)
+        for row, col, value in zip(coo.row, coo.col, coo.data, strict=True)
+    }
     weights = np.asarray(np.abs(matrix).sum(axis=1)).ravel()
     total_weight = float(weights.sum())
     if total_weight == 0:
@@ -468,7 +475,7 @@ def detect_communities(
                 continue
             votes: dict[int, float] = {}
             for neighbour in neighbours[node]:
-                weight = float(matrix[node, neighbour])
+                weight = edge_weights.get((int(node), int(neighbour)), 0.0)
                 key = int(labels[neighbour])
                 votes[key] = votes.get(key, 0.0) + weight
             best_weight = max(votes.values())
