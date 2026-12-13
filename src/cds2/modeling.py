@@ -317,7 +317,9 @@ def integrate(expression: Expression, variable: str) -> Expression:
         try:
             coefficients = _poly_coefficients(expression, variable)
         except ValueError:
-            raise NotImplementedError("integration of x*x style products needs expansion first") from None
+            raise NotImplementedError(
+                "integration of x*x style products needs expansion first"
+            ) from None
         if len(coefficients) > 4096:
             raise NotImplementedError("integration of x*x style products needs expansion first")
         result: Expression = Constant(0.0)
@@ -327,7 +329,9 @@ def integrate(expression: Expression, variable: str) -> Expression:
             result = Add(
                 result,
                 Divide(
-                    Multiply(Constant(coeff), Power(Variable(variable), Constant(float(power + 1)))),
+                    Multiply(
+                        Constant(coeff), Power(Variable(variable), Constant(float(power + 1)))
+                    ),
                     Constant(float(power + 1)),
                 ),
             )

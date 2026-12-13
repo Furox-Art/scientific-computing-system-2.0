@@ -56,15 +56,9 @@ class TestReductions:
 
     def test_fft_axis_kwarg(self) -> None:
         x = array_api.asarray([[1.0, 2.0], [3.0, 4.0]])
-        np.testing.assert_allclose(
-            array_api.fft(x, axis=0), np.fft.fft(np.asarray(x), axis=0)
-        )
-        np.testing.assert_allclose(
-            array_api.ifft(x, axis=1), np.fft.ifft(np.asarray(x), axis=1)
-        )
-        np.testing.assert_allclose(
-            array_api.rfft(x, axis=0), np.fft.rfft(np.asarray(x), axis=0)
-        )
+        np.testing.assert_allclose(array_api.fft(x, axis=0), np.fft.fft(np.asarray(x), axis=0))
+        np.testing.assert_allclose(array_api.ifft(x, axis=1), np.fft.ifft(np.asarray(x), axis=1))
+        np.testing.assert_allclose(array_api.rfft(x, axis=0), np.fft.rfft(np.asarray(x), axis=0))
 
     def test_namespace_info_falls_back_when_compat_errors(self, monkeypatch) -> None:
         import sys
