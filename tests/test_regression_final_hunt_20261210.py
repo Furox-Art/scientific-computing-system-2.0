@@ -371,6 +371,8 @@ def test_coverage_history_git_and_ratio_branches(tmp_path, monkeypatch):
     fake_git = tmp_path / "git"
     fake_git.write_text("#!/bin/sh\necho planted\n", encoding="utf-8")
     fake_git.chmod(0o755)
+    # shutil.which only matches PATHEXT extensions on Windows.
+    (tmp_path / "git.exe").write_text("#!/bin/sh\necho planted\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("PATH", str(tmp_path))
     assert history_mod._git_commit() == "unknown"
