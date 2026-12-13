@@ -27,7 +27,7 @@ current release is **5.5.2**, and PyPI has never published a 2.x version.
 PyPI and npm project names are fixed after publication, so the `-2.0` suffix stays
 even though the version has moved past it.
 
-**52 importable names, 508 public exports, 2,276 tests, 100% branch coverage (GPU kernels omitted — they need CuPy/CUDA hardware unavailable in CI), MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
+**52 importable names, 508 public exports, 2,283 tests, 100% branch coverage (GPU kernels omitted — they need CuPy/CUDA hardware unavailable in CI), MIT.** Every count here is measured from the tree by `scripts/make_promo.py`; CI re-measures and rejects drift.
 
 ## Reproducibility drift is a result, not hidden state
 
