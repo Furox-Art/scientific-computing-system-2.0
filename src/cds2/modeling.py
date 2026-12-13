@@ -312,7 +312,26 @@ def integrate(expression: Expression, variable: str) -> Expression:
             return Multiply(expression.left, integrate(expression.right, variable))
         if not right_free:
             return Multiply(integrate(expression.left, variable), expression.right)
-        raise NotImplementedError("integration of x*x style products needs expansion first")
+        # Both factors depend on the variable (e.g. x*x): expand as a
+        # polynomial when possible and integrate term by term.
+        try:
+            coefficients = _poly_coefficients(expression, variable)
+        except ValueError:
+            raise NotImplementedError("integration of x*x style products needs expansion first") from None
+        if len(coefficients) > 4096:
+            raise NotImplementedError("integration of x*x style products needs expansion first")
+        result: Expression = Constant(0.0)
+        for power, coeff in enumerate(coefficients):
+            if coeff == 0.0:
+                continue
+            result = Add(
+                result,
+                Divide(
+                    Multiply(Constant(coeff), Power(Variable(variable), Constant(float(power + 1)))),
+                    Constant(float(power + 1)),
+                ),
+            )
+        return result
     if isinstance(expression, Power):
         base = expression.left
         exponent = expression.right

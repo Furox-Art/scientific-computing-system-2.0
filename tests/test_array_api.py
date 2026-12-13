@@ -24,6 +24,62 @@ class TestReductions:
         else:
             raise AssertionError("non-CPU device must raise NotImplementedError")
 
+    def test_reductions_return_0d_arrays(self) -> None:
+        x = array_api.asarray([1.0, 2.0, 3.0])
+        for value in (
+            array_api.sum(x),
+            array_api.mean(x),
+            array_api.var(x),
+            array_api.std(x),
+            array_api.min(x),
+            array_api.max(x),
+        ):
+            assert isinstance(value, np.ndarray) and value.ndim == 0
+
+    def test_reduction_spec_kwargs(self) -> None:
+        x = array_api.asarray([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+        assert array_api.sum(x, axis=1, keepdims=True).shape == (2, 1)
+        assert array_api.mean(x, dtype=np.float32).dtype == np.float32
+        assert float(array_api.var(x, correction=1)) == float(
+            np.var([[1, 2, 3], [4, 5, 6]], ddof=1)
+        )
+        assert float(array_api.std(x, correction=1)) == float(
+            np.std([[1, 2, 3], [4, 5, 6]], ddof=1)
+        )
+        assert array_api.min(x, axis=0, keepdims=True).shape == (1, 3)
+        assert array_api.max(x, axis=0, keepdims=True).shape == (1, 3)
+
+    def test_asarray_copy_kwarg(self) -> None:
+        x = array_api.asarray([1.0, 2.0])
+        assert array_api.asarray(x, copy=False) is x
+        assert array_api.asarray(x, copy=True) is not x
+
+    def test_fft_axis_kwarg(self) -> None:
+        x = array_api.asarray([[1.0, 2.0], [3.0, 4.0]])
+        np.testing.assert_allclose(
+            array_api.fft(x, axis=0), np.fft.fft(np.asarray(x), axis=0)
+        )
+        np.testing.assert_allclose(
+            array_api.ifft(x, axis=1), np.fft.ifft(np.asarray(x), axis=1)
+        )
+        np.testing.assert_allclose(
+            array_api.rfft(x, axis=0), np.fft.rfft(np.asarray(x), axis=0)
+        )
+
+    def test_namespace_info_falls_back_when_compat_errors(self, monkeypatch) -> None:
+        import sys
+        import types
+
+        fake = types.ModuleType("array_api_compat")
+
+        def boom(_ns):
+            raise TypeError("boom")
+
+        fake.get_namespace = boom  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "array_api_compat", fake)
+        info = array_api.__array_namespace_info__()
+        assert info.version == "2023.12"
+
     def test_axis_reduction(self) -> None:
         x = array_api.asarray([[1.0, 2.0], [3.0, 4.0]])
         assert list(array_api.sum(x, axis=0)) == [4.0, 6.0]

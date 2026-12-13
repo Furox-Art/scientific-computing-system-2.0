@@ -247,9 +247,17 @@ class TestIntegrateRules:
         integral = simplify(integrate(Multiply(x, y), "x"))
         assert evaluate(integral, {"x": 2.0, "y": 5.0}) == pytest.approx(10.0)
 
-    def test_product_of_two_free_factors_unsupported(self, x: Variable) -> None:
+    def test_product_of_two_free_factors_expands_polynomial(self, x: Variable) -> None:
+        integral = simplify(integrate(Multiply(x, x), "x"))
+        assert evaluate(integral, {"x": 2.0}) == pytest.approx(8.0 / 3.0)
+
+    def test_product_expansion_non_polynomial_unsupported(self, x: Variable) -> None:
         with pytest.raises(NotImplementedError, match="expansion"):
-            integrate(Multiply(x, x), "x")
+            integrate(Multiply(Power(x, x), x), "x")
+
+    def test_product_expansion_degree_cap(self, x: Variable) -> None:
+        with pytest.raises(NotImplementedError, match="expansion"):
+            integrate(Multiply(Power(x, Constant(5000.0)), x), "x")
 
     def test_one_over_x_power_unsupported(self, x: Variable) -> None:
         with pytest.raises(NotImplementedError, match="out of scope"):

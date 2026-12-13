@@ -57,7 +57,7 @@ def __array_namespace_info__() -> Any:
         )
 
         return get_namespace(None)  # pragma: no cover - optional dep
-    except ImportError:
+    except (ImportError, TypeError, AttributeError, ValueError):
         return SimpleNamespace(
             version="2023.12",
             capabilities={"boolean_indexing": True},
@@ -71,7 +71,7 @@ class SimpleNamespace:
         self.__dict__.update(kw)
 
 
-def asarray(obj: Any, dtype: Any = None, device: Any = None) -> Any:
+def asarray(obj: Any, dtype: Any = None, device: Any = None, copy: Any = None) -> Any:
     """Coerce ``obj`` to an array using the active library."""
     if device is not None and str(device) != "cpu":
         raise NotImplementedError(
@@ -79,43 +79,43 @@ def asarray(obj: Any, dtype: Any = None, device: Any = None) -> Any:
         )
     import numpy as _np  # noqa: PLC0415
 
-    return _np.asarray(obj, dtype=dtype)
+    return _np.asarray(obj, dtype=dtype, copy=copy)
 
 
-def sum(x: Any, axis: int | None = None) -> Any:
+def sum(x: Any, axis: int | None = None, *, keepdims: bool = False) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.sum(x, axis=axis)
+    return _np.asarray(_np.sum(x, axis=axis, keepdims=keepdims))
 
 
-def mean(x: Any, axis: int | None = None) -> Any:
+def mean(x: Any, axis: int | None = None, *, dtype: Any = None) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.mean(x, axis=axis)
+    return _np.asarray(_np.mean(x, axis=axis, dtype=dtype))
 
 
-def var(x: Any, axis: int | None = None) -> Any:
+def var(x: Any, axis: int | None = None, *, correction: float | None = None) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.var(x, axis=axis)
+    return _np.asarray(_np.var(x, axis=axis, ddof=0 if correction is None else correction))
 
 
-def std(x: Any, axis: int | None = None) -> Any:
+def std(x: Any, axis: int | None = None, *, correction: float | None = None) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.std(x, axis=axis)
+    return _np.asarray(_np.std(x, axis=axis, ddof=0 if correction is None else correction))
 
 
-def min(x: Any, axis: int | None = None) -> Any:
+def min(x: Any, axis: int | None = None, *, keepdims: bool = False) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.min(x, axis=axis)
+    return _np.asarray(_np.min(x, axis=axis, keepdims=keepdims))
 
 
-def max(x: Any, axis: int | None = None) -> Any:
+def max(x: Any, axis: int | None = None, *, keepdims: bool = False) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.max(x, axis=axis)
+    return _np.asarray(_np.max(x, axis=axis, keepdims=keepdims))
 
 
 def abs(x: Any) -> Any:
@@ -159,22 +159,22 @@ def matmul(x1: Any, x2: Any) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def fft(x: Any, n: int | None = None) -> Any:
+def fft(x: Any, n: int | None = None, axis: int = -1) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.fft.fft(x, n=n)
+    return _np.fft.fft(x, n=n, axis=axis)
 
 
-def ifft(x: Any, n: int | None = None) -> Any:
+def ifft(x: Any, n: int | None = None, axis: int = -1) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.fft.ifft(x, n=n)
+    return _np.fft.ifft(x, n=n, axis=axis)
 
 
-def rfft(x: Any, n: int | None = None) -> Any:
+def rfft(x: Any, n: int | None = None, axis: int = -1) -> Any:
     import numpy as _np  # noqa: PLC0415
 
-    return _np.fft.rfft(x, n=n)
+    return _np.fft.rfft(x, n=n, axis=axis)
 
 
 # ---------------------------------------------------------------------------
